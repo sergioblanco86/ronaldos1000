@@ -1,0 +1,248 @@
+import assert from 'node:assert/strict';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import test from 'node:test';
+import { goalCopy, labelName } from '../public/i18n.js';
+import { archiveGoals, baseline, mergeGoals, queryGoals } from '../server/archive.js';
+import { upcomingFixtures } from '../server/calendar.js';
+import { ApiFootball, MatchFeed, isOfficialFixture, summarizeMatches, toMatch } from '../server/football.js';
+import { openStore } from '../server/store.js';
+
+const teamId = 101;
+const opponentId = 102;
+const playerId = 874;
+const now = Date.parse('2026-12-12T17:05:00Z');
+const goal = (elapsed, id = playerId, detail = 'Normal Goal', team = teamId) => ({
+  time: { elapsed, extra: null },
+  type: 'Goal', detail, team: { id: team },
+  player: { id, name: id === playerId ? 'Cristiano Ronaldo' : 'Otro jugador' },
+});
+const varDecision = (elapsed, detail) => ({
+  ...goal(elapsed), type: 'Var', detail,
+});
+
+test('la convocatoria solo se confirma con el jugador en la planilla del equipo correcto', () => {
+  const listed = [{ player: { id: playerId } }];
+  const convert = (lineups) => toMatch(rawMatch('NS', null, null, undefined, { lineups }), teamId, playerId, now);
+  assert.equal(convert([]).ronaldoListed, false);
+  assert.equal(convert([{ team: { id: opponentId }, startXI: listed }]).ronaldoListed, false);
+  assert.equal(convert([{ team: { id: teamId }, startXI: listed }]).ronaldoListed, true);
+  assert.equal(convert([{ team: { id: teamId }, substitutes: listed }]).ronaldoListed, true);
+});
+
+test('el calendario oficial se completa con la planilla sin duplicar encuentros ni mostrar aplazados', () => {
+  const kickoff = Date.parse('2026-12-16T17:30:00Z');
+  const moved = { home: 'Al-Fayha FC', away: 'Al-Nassr', competition: 'Liga saudí',
+    kickoff: kickoff + 3_600_000, status: 'NS', ronaldoListed: true };
+  const current = upcomingFixtures([moved], now);
+  assert.equal(current.length, 2);
+  assert.equal(current[0].kickoff, moved.kickoff);
+  assert.equal(current[0].ronaldoListed, true);
+  assert.equal(current[1].ronaldoListed, false);
+  assert.ok(upcomingFixtures([{ ...moved, status: 'PST' }], now).every(({ home }) => home !== 'Al Fayha'));
+  assert.ok(upcomingFixtures([moved], moved.kickoff).every((match) => match.kickoff > moved.kickoff));
+});
+
+test('un partido que empieza antes de la hora publicada desaparece de Próximos', () => {
+  const publishedKickoff = Date.parse('2026-12-16T17:30:00Z');
+  const requestTime = publishedKickoff - 30 * 60_000;
+  const live = { id: 801, home: 'Al-Fayha FC', away: 'Al-Nassr', competition: 'Pro League',
+    kickoff: requestTime - 10 * 60_000, status: '1H' };
+  const stale = { ...live, id: 802, home: 'Al Nassr', away: 'Al Fayha', kickoff: publishedKickoff, status: 'NS' };
+  const differentCompetition = { ...stale, id: 803, competition: 'Supercopa saudí', kickoff: publishedKickoff + 24 * 3_600_000 };
+  const current = upcomingFixtures([live, stale, differentCompetition], requestTime);
+  assert.deepEqual(current.map(({ competition }) => competition), ['Supercopa saudí', 'Supercopa saudí']);
+  assert.equal(current[0].kickoff, differentCompetition.kickoff);
+  assert.equal(current[1].away, 'Al Kholood');
+  assert.equal(upcomingFixtures([], publishedKickoff)[0].away, 'Al Kholood');
+});
+
+function rawMatch(status, home, away, events, changes = {}) {
+  return {
+    fixture: { id: 701, date: '2026-12-12T16:00:00+00:00', status: { short: status, elapsed: 66 }, venue: { name: 'Al-Awwal Park' } },
+    league: { name: 'Pro League', country: 'Saudi-Arabia' },
+    teams: { home: { id: teamId, name: 'Al-Nassr' }, away: { id: opponentId, name: 'Al Shabab' } },
+    goals: { home, away }, events,
+    ...changes,
+  };
+}
+
+test('el archivo contiene los goles 1–989 con resultados y cortes correctos', () => {
+  const goals = mergeGoals([]);
+  assert.equal(archiveGoals.length, 988);
+  assert.equal(goals.length, 989);
+  assert.ok(goals.every((entry, index) => entry.number === index + 1));
+  assert.equal(goals[0].opponent, 'Moreirense');
+  assert.equal(goals[988].score, '1–1');
+  assert.equal(goals[988].result, '2–1');
+  assert.equal(goals[988].minute, '58′');
+  assert.equal(queryGoals(goals, { q: 'gol #989' }).goals[0].number, 989);
+  assert.equal(queryGoals(goals, { q: '2002' }).total, 5);
+  assert.ok(queryGoals(goals, { type: 'Izquierda', q: '2018' }).goals.some((g) => g.number === 656));
+  assert.deepEqual(queryGoals(goals, { type: 'Chilena' }).goals.map((g) => g.number), [910, 649]);
+  assert.equal(queryGoals(goals, { q: 'Croacia', team: 'Portugal' }).goals.some((g) => g.number === 900), true);
+});
+
+test('el archivo admite búsquedas y fichas en español, inglés y portugués', () => {
+  const goals = mergeGoals([]);
+  for (const q of ['gol #989', 'goal #989', 'golo #989']) {
+    assert.equal(queryGoals(goals, { q }).goals[0].number, 989);
+  }
+  for (const q of ['chilena', 'bicycle kick', 'pontapé de bicicleta']) {
+    assert.deepEqual(queryGoals(goals, { q }).goals.map((g) => g.number), [910, 649]);
+  }
+  assert.equal(queryGoals(goals, { q: 'Espanha', team: 'Portugal' }).total, 4);
+  assert.equal(labelName('International friendly', 'pt'), 'Amigável internacional');
+  assert.match(goalCopy(goals[0], 'description', 'pt'), /primeiro golo/);
+  assert.match(goalCopy(goals.at(-1), 'description', 'en'), /assist from João Félix/);
+});
+
+test('cada ficha del 1 al 989 enlaza su video e identifica el remate', () => {
+  const goals = mergeGoals([]);
+  for (const { number, tags, minute, detailSource, video } of goals) {
+    assert.ok(tags.length, `Remate del gol ${number}`);
+    assert.match(minute, /^\d+(?:\+\d+)?′$/);
+    assert.equal(new URL(detailSource).protocol, 'https:');
+    const url = new URL(video.url);
+    assert.equal(url.hostname, 'www.youtube.com');
+    assert.equal(url.searchParams.get('v'), video.youtubeId);
+    assert.equal(Number((url.searchParams.get('t') ?? '0').replace(/s$/, '')), video.start ?? 0);
+  }
+  assert.deepEqual(goals[114].tags, ['Muslo']);
+  assert.equal(goals[648].video.start, 35);
+  assert.equal(goals[25].result, '1–0');
+  assert.equal(goals[637].result, '3–1');
+  assert.deepEqual(goals.at(-1).tags, ['Derecha']);
+});
+
+test('la reproducción se detiene en la siguiente jugada indexada del mismo video', () => {
+  const goals = mergeGoals([]);
+  const [first, second] = goals.slice(647, 649);
+  assert.equal(first.video.youtubeId, second.video.youtubeId);
+  assert.equal(first.video.end, second.video.start);
+  assert.equal(second.video.end, undefined);
+  assert.equal(goals[654].video.end, goals[655].video.start);
+  assert.equal(goals.at(-1).video.end, undefined);
+  for (const { video } of goals) {
+    assert.ok(video.end === undefined || video.end > (video.start ?? 0));
+  }
+});
+
+test('la API puede registrar el 989 en el 59′ sin crear un duplicado', () => {
+  const match = toMatch(rawMatch('FT', 2, 1, [goal(28, 100, 'Normal Goal', opponentId), goal(59), goal(84, 123)]),
+    teamId, playerId, now);
+  assert.equal(match.complete, true);
+  const totals = mergeGoals(match.goals);
+  assert.equal(totals.length, 989);
+  assert.equal(totals.at(-1).number, 989);
+  assert.equal(totals.at(-1).minute, '58′');
+
+  const next = mergeGoals([...match.goals, { ...baseline, date: '2026-12-19', opponent: 'Al Hilal' }]);
+  assert.equal(next.at(-1).number, 990);
+  const ambiguous = mergeGoals([{ ...match.goals[0], minute: '75′' }]);
+  assert.equal(ambiguous.length, 989);
+});
+
+test('conserva un gol previo mientras el VAR revisa el siguiente y acepta o revierte al resolverse', () => {
+  const first = goal(25);
+  const second = goal(63);
+  const pending = toMatch(rawMatch('2H', 2, 0, [first, second, varDecision(64, 'Goal under review')]), teamId, playerId, now);
+  assert.equal(pending.ronaldoReview, true);
+  assert.equal(summarizeMatches([pending], now).addedGoals.length, 1);
+
+  const cleared = toMatch(rawMatch('2H', 2, 0, [first, second, varDecision(65, 'Goal confirmed')]), teamId, playerId, now);
+  assert.equal(cleared.ronaldoReview, false);
+  assert.equal(cleared.goals.length, 2);
+
+  const cancelled = toMatch(rawMatch('2H', 1, 0, [first, second, varDecision(65, 'Goal cancelled')]), teamId, playerId, now);
+  assert.equal(cancelled.complete, true);
+  assert.equal(cancelled.goals.length, 1);
+  assert.equal(cancelled.events[0].title, 'Gol anulado por el VAR');
+});
+
+test('excluye penales fallados, autogoles y lanzamientos de tanda', () => {
+  const events = [goal(10, playerId, 'Own Goal', opponentId), goal(15, playerId, 'Missed Penalty'),
+    goal(46, playerId, 'Penalty'), goal(120, playerId, 'Penalty')];
+  const result = toMatch(rawMatch('PEN', 1, 1, events, {
+    score: { extratime: { home: 1, away: 1 }, penalty: { home: 4, away: 3 } },
+  }), teamId, playerId, now);
+  assert.equal(result.complete, true);
+  assert.deepEqual(result.goals.map(({ minute }) => minute), ['46′']);
+  assert.equal(result.homePenalties, 4);
+  assert.equal(result.events.some(({ minute }) => minute === '120′'), false);
+});
+
+test('evita numerar goles posteriores ante un partido anterior con datos incompletos', () => {
+  const incomplete = toMatch(rawMatch('FT', 1, 0, []), teamId, playerId, now);
+  const later = { ...toMatch(rawMatch('FT', 1, 0, [goal(58)]), teamId, playerId, now), kickoff: now + 600_000 };
+  assert.equal(incomplete.complete, false);
+  assert.equal(summarizeMatches([later, incomplete], now).addedGoals.length, 0);
+});
+
+test('detecta una competición oficial y descarta amistosos y ligas de otros países', () => {
+  const fixture = rawMatch('FT', 1, 0, [goal(58)]);
+  assert.equal(isOfficialFixture(fixture, teamId), true);
+  assert.equal(isOfficialFixture({ ...fixture, league: { name: 'Club Friendlies', country: 'World' } }, teamId), false);
+  assert.equal(isOfficialFixture({ ...fixture, league: { name: 'Pro League', country: 'Belgium' } }, teamId), false);
+  assert.equal(isOfficialFixture({ ...fixture, league: { name: 'World Cup - Qualification Europe', country: 'World' } }, teamId, true), true);
+  assert.equal(isOfficialFixture({ ...fixture, league: { name: 'Friendlies', country: 'World' } }, teamId, true), true);
+});
+
+test('consulta calendario y detalle, y conserva la última sincronización correcta tras un fallo', async (t) => {
+  const folder = mkdtempSync(join(tmpdir(), 'cr7-feed-'));
+  const store = openStore(folder);
+  t.after(() => {
+    store.close();
+    rmSync(folder, { recursive: true, force: true });
+  });
+  const calls = [];
+  let outage = false;
+  const provider = new ApiFootball('test-key', {
+    async fetcher(url, options) {
+      assert.equal(options.headers['x-apisports-key'], 'test-key');
+      calls.push(url);
+      if (outage) return new Response('down', { status: 503 });
+      if (url.pathname === '/teams') return Response.json({
+        response: [{ team: { id: teamId, name: 'Al Nassr', country: 'Saudi-Arabia', national: false } }],
+      });
+      if (url.searchParams.get('id') === '701') return Response.json({ response: [rawMatch('2H', 1, 0, [goal(58)])] });
+      const fixtures = {
+        '2026-12-12': [rawMatch('2H', 1, 0)],
+        '2026-12-13': [{
+          fixture: { id: 702, date: '2026-12-13T18:00:00+00:00', status: { short: 'NS' } },
+          league: { name: 'UEFA Nations League', country: 'World' },
+          teams: { home: { id: 27, name: 'Portugal' }, away: { id: 14, name: 'Spain' } },
+        }],
+      };
+      return Response.json({ response: fixtures[url.searchParams.get('date')] ?? [] });
+    },
+  });
+  provider.teamId = null;
+  provider.playerId = playerId;
+  provider.overrideSeason = null;
+  const feed = new MatchFeed(store, provider);
+  await feed.sync(now);
+  assert.equal(feed.state(now).matches[0].goals[0].minute, '58′');
+  assert.equal(feed.state(now).matches[1].home, 'Portugal');
+  assert.deepEqual(calls.slice(1).map(({ searchParams }) => searchParams.get('date') ?? searchParams.get('id')),
+    ['2026-12-12', '2026-12-13', '701']);
+  assert.equal(store.get().lastSync, now);
+  outage = true;
+  await assert.rejects(feed.sync(now + feed.liveDelay), /HTTP 503/);
+  assert.equal(store.get().lastSync, now);
+  assert.equal(feed.state(now + feed.liveDelay).matches[0].homeGoals, 1);
+
+  outage = false;
+  const midnight = Date.parse('2026-12-12T21:00:00Z');
+  await feed.sync(midnight);
+  assert.equal(store.get().calendarDay, '2026-12-12');
+  const beforeRestart = calls.length;
+  const restarted = new MatchFeed(store, provider);
+  await restarted.sync(midnight + 60_000);
+  assert.equal(calls.length, beforeRestart);
+  await restarted.sync(midnight + restarted.scheduleDelay);
+  assert.deepEqual(calls.slice(beforeRestart).filter(({ searchParams }) => searchParams.has('date'))
+    .map(({ searchParams }) => searchParams.get('date')),
+    ['2026-12-13', '2026-12-14']);
+});

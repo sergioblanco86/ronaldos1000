@@ -1,0 +1,27 @@
+{
+  "name": "cr7goals",
+  "version": "1.0.0",
+  "description": "Contador e historial de goles de Cristiano Ronaldo rumbo a los 1.000.",
+  "scripts": {
+    "start": "node --env-file-if-exists=.env server/index.js",
+    "dev": "node --watch --env-file-if-exists=.env server/index.js",
+    "test": "node --test",
+    "import:archive": "node scripts/import-archive.mjs",
+    "build:scene": "esbuild client/home-scene.js --bundle --format=esm --minify --outfile=public/assets/home-scene.js",
+    "prestart": "npm run build:scene",
+    "predev": "npm run build:scene"
+  },
+  "type": "module",
+  "dependencies": {
+    "express": "^5.3.0",
+    "three": "^0.187.0"
+  },
+  "devDependencies": {
+    "esbuild": "^0.28.2",
+    "parse5": "^8.1.1"
+  },
+  "private": true,
+  "engines": {
+    "node": ">=22.16"
+  }
+}

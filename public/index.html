@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="es-CO" prefix="og: https://ogp.me/ns#">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f4f2e9">
+  <!-- page-meta -->
+  <link rel="icon" href="/assets/favicon.png" sizes="96x96" type="image/png">
+  <link rel="apple-touch-icon" href="/assets/apple-touch-icon.png" sizes="180x180">
+  <link rel="stylesheet" href="/styles.css">
+  <link rel="stylesheet" href="/home.css">
+  <link rel="stylesheet" href="/motion.css">
+  <script type="module" src="/app.js" blocking="render"></script>
+</head>
+<body>
+  <a class="skip-link" href="#contenido" data-copy="skip">Ir al contenido</a>
+  <header class="site-header">
+    <div class="header-inner">
+      <a class="wordmark" href="/" aria-label="CR7 / 1000, inicio" data-copy-label="homeLink"><strong>CR7</strong><span>/ 1000</span></a>
+      <button type="button" id="menu-toggle" class="menu-toggle" aria-expanded="false" aria-controls="header-navigation">
+        <span class="sr-only" data-copy="menu">Menú</span><span class="menu-icon" aria-hidden="true"></span>
+      </button>
+      <div class="header-navigation" id="header-navigation">
+        <nav aria-label="Navegación principal" data-copy-label="nav">
+          <a href="/" data-view="/" data-copy="home">Inicio</a>
+          <a href="/#partido" id="match-nav" class="match-nav" aria-describedby="match-nav-status"><span data-copy="lastMatch">Último partido</span></a>
+          <a href="/#proximos" id="schedule-nav" data-copy="upcomingNav">Próximos</a>
+          <a href="/historial" data-view="/historial" data-copy="history">Historial</a>
+        </nav>
+        <div class="header-tools">
+          <span class="language-caption" data-copy="language">Idioma</span>
+          <span class="sr-only" id="match-nav-status" role="status"></span>
+          <ul class="mobile-language-options" id="mobile-language-options" data-copy-label="language"></ul>
+          <details class="language-menu" id="language-menu">
+            <summary><span class="sr-only" data-copy="language">Idioma</span><span id="current-language" aria-hidden="true">ES</span></summary>
+            <ul id="language-options"></ul>
+          </details>
+        </div>
+      </div>
+    </div>
+  </header>
+  <main id="contenido" class="wrap" tabindex="-1">
+    <!-- page-content -->
+  </main>
+  <footer class="site-footer wrap">
+    <a class="footer-brand" href="/">CR7 / 1000</a>
+    <div class="foot-links"><span data-copy="independent">Proyecto independiente</span><a href="/fuentes" data-view="/fuentes" data-copy="sources">Fuentes y metodología</a></div>
+  </footer>
+  <!-- initial-state -->
+</body>
+</html>

@@ -1,0 +1,63 @@
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import test from 'node:test';
+import { parse } from 'parse5';
+import { serveSite } from '../server/site.js';
+import { canonicalRedirect } from '../server/seo.js';
+
+const origin = 'https://ronaldos1000.com';
+const template = () => readFile(new URL('../public/index.html', import.meta.url), 'utf8');
+const request = (path) => serveSite(new URL(path, origin), 'GET',
+  () => ({ matches: [], health: 'archive', lastSync: null }), template);
+
+function elements(node, tag) {
+  return [...(node.tagName === tag ? [node] : []), ...(node.childNodes ?? []).flatMap((child) => elements(child, tag))];
+}
+
+const attr = (node, name) => node.attrs.find((item) => item.name === name)?.value;
+
+test('indexa la ficha por idioma y entrega etiquetas sociales y contenido sin ejecutar JavaScript', async () => {
+  const response = await request('/historial?gol=649&lang=pt&utm_source=example');
+  assert.equal(response.status, 200);
+  const html = await response.text();
+  const root = parse(html);
+  assert.equal(attr(elements(root, 'html')[0], 'lang'), 'pt-PT');
+  assert.match(elements(root, 'title')[0].childNodes[0].value, /Golo #649 de Cristiano Ronaldo/);
+  const links = elements(root, 'link');
+  const canonical = links.find((link) => attr(link, 'rel') === 'canonical');
+  assert.equal(attr(canonical, 'href'), origin + '/historial?gol=649&lang=pt');
+  assert.deepEqual(links.filter((link) => attr(link, 'rel') === 'alternate').map((link) => attr(link, 'hreflang')),
+    ['es', 'en', 'pt', 'x-default']);
+  const preview = elements(root, 'meta').find((meta) => attr(meta, 'property') === 'og:image');
+  assert.equal(attr(preview, 'content'), origin + '/assets/social-card.jpg');
+  assert.match(elements(root, 'h1')[0].childNodes[0].value, /Golo #649/);
+  assert.ok(elements(root, 'a').some((link) => attr(link, 'href')?.startsWith('https://www.youtube.com/')));
+});
+
+test('publica el sitemap y excluye filtros, simulaciones y fichas inexistentes', async () => {
+  const [robots, sitemap, filtered, demo, missing] = await Promise.all([
+    request('/robots.txt'), request('/sitemap.xml'), request('/historial?q=Juventus'), request('/?demo=confirmado'),
+    request('/historial?gol=1200'),
+  ]);
+  assert.match(await robots.text(), /Sitemap: https:\/\/ronaldos1000\.com\/sitemap\.xml/);
+  assert.match(sitemap.headers.get('content-type'), /^application\/xml/);
+  const xml = await sitemap.text();
+  assert.match(xml, /historial\?gol=1&amp;lang=en<\/loc>/);
+  assert.match(xml, /historial\?gol=989&amp;lang=pt<\/loc>/);
+  assert.doesNotMatch(xml, /demo=|gol=990/);
+  assert.doesNotMatch(xml, /workers\.dev/);
+  assert.equal(missing.status, 404);
+  for (const response of [filtered, demo, missing]) {
+    assert.match(await response.text(), /name="robots" content="noindex,follow"/);
+  }
+});
+
+test('la migración conserva la ficha y el idioma, y fuerza el dominio HTTPS principal', () => {
+  const path = '/historial?gol=649&lang=pt';
+  for (const previous of ['https://cr7.cuadriva.workers.dev', 'https://www.ronaldos1000.com', 'http://ronaldos1000.com']) {
+    assert.equal(canonicalRedirect(new URL(previous + path)).href, origin + path);
+  }
+  assert.equal(canonicalRedirect(new URL(origin + path)), null);
+  assert.equal(canonicalRedirect(new URL('https://cr7.cuadriva.workers.dev//otro.example')).origin, origin);
+  assert.equal(canonicalRedirect(new URL('http://localhost:3000/')), null);
+});

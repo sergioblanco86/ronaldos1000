@@ -1,0 +1,30 @@
+name = "cr7"
+main = "server/worker.js"
+account_id = "3f60c871b6235e94ac3f9c8b76480ccb"
+compatibility_date = "2026-12-12"
+workers_dev = true
+preview_urls = false
+routes = [
+  { pattern = "ronaldos1000.com", custom_domain = true },
+  { pattern = "www.ronaldos1000.com", custom_domain = true },
+]
+
+[assets]
+directory = "./public"
+binding = "ASSETS"
+html_handling = "none"
+run_worker_first = ["/", "/historial*", "/fuentes*", "/partido*", "/api*", "/index.html", "/robots.txt", "/sitemap.xml"]
+
+[[durable_objects.bindings]]
+name = "MATCH_TRACKER"
+class_name = "MatchTracker"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["MatchTracker"]
+
+[vars]
+API_FOOTBALL_TEAM_ID = "2939"
+
+[version_metadata]
+binding = "DEPLOYMENT"

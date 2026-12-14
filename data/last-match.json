@@ -1,0 +1,30 @@
+{
+  "date": "2026-12-12",
+  "home": "Al Nassr",
+  "away": "Al Shabab",
+  "homeGoals": 2,
+  "awayGoals": 1,
+  "competition": "Saudi Pro League",
+  "status": "FT",
+  "source": "https://www.sofascore.com/football/match/al-shabab-al-nassr/atjsnLn",
+  "watch": "https://www.spl.com.sa/en/news/where-to-watch",
+  "events": [
+    {
+      "minute": "84′",
+      "title": "Gol de Samú Costa",
+      "player": "Asistencia de Cristiano Ronaldo"
+    },
+    {
+      "minute": "58′",
+      "title": "Gol de Cristiano Ronaldo",
+      "player": "Asistencia de João Félix",
+      "ronaldo": true
+    },
+    {
+      "minute": "28′",
+      "title": "Gol de Daniel Podence",
+      "player": "Asistencia de Yacine Adli"
+    }
+  ],
+  "widget": "https://widgets.sofascore.com/en/embed/liveResult?id=17528406&widgetTheme=light"
+}

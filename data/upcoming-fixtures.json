@@ -1,0 +1,15 @@
+{
+  "sources": {
+    "league": "https://images.spl.com.sa/image/private/fl_attachment/prd/m54jmnwpd2embhoz8bvb.pdf#page=8",
+    "superCup": "https://www.saff.com.sa/Championships/live-372",
+    "nationsLeague": "https://www.uefa.com/uefanationsleague/news/02a2-1fea18abbcbc-456e846509e7-1000--2026-27-uefa-nations-league-all-the-fixtures-and-results/"
+  },
+  "fixtures": [
+    { "source": "league", "competition": "Liga saudí", "home": "Al Fayha", "away": "Al Nassr", "kickoff": "2026-12-16T20:30:00+03:00" },
+    { "source": "superCup", "competition": "Supercopa saudí", "home": "Al Nassr", "away": "Al Kholood", "kickoff": "2026-12-20T19:00:00+03:00" },
+    { "source": "league", "competition": "Liga saudí", "home": "Al Nassr", "away": "Al Hilal", "kickoff": "2027-01-01T20:30:00+03:00" },
+    { "source": "league", "competition": "Liga saudí", "home": "Al Fateh", "away": "Al Nassr", "kickoff": "2027-01-07T20:30:00+03:00" },
+    { "source": "nationsLeague", "competition": "Liga de Naciones UEFA", "home": "Netherlands", "away": "Portugal", "kickoff": "2027-03-27T20:45:00+01:00" },
+    { "source": "nationsLeague", "competition": "Liga de Naciones UEFA", "home": "Portugal", "away": "Netherlands", "kickoff": "2027-03-30T20:45:00+02:00" }
+  ]
+}

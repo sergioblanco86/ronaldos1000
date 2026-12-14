@@ -1,0 +1,30 @@
+{
+  "number": 989,
+  "date": "2026-12-12",
+  "team": "Al Nassr",
+  "opponent": "Al Shabab",
+  "score": "1–1",
+  "result": "2–1",
+  "resultSource": "https://www.sofascore.com/football/match/al-shabab-al-nassr/atjsnLn",
+  "competition": "Saudi Pro League",
+  "venue": "Al-Awwal Park, Riyadh",
+  "minute": "58′",
+  "tags": [],
+  "description": "Cristiano empató para Al Nassr tras una asistencia de João Félix.",
+  "note": "Fixtured y 365Scores sitúan el gol en el 58′. TNT Sports registra 59′.",
+  "source": "https://www.365scores.com/es/news/gol-cristiano-ronaldo-mira-su-tanto-989/",
+  "video": {
+    "label": "Resumen oficial de la Saudi Pro League",
+    "url": "https://www.youtube.com/watch?v=XN_G3CxUZhc"
+  },
+  "translations": {
+    "en": {
+      "description": "Cristiano equalized for Al Nassr with an assist from João Félix.",
+      "note": "Fixtured and 365Scores list the goal in the 58th minute. TNT Sports lists the 59th."
+    },
+    "pt": {
+      "description": "Cristiano empatou para o Al Nassr com assistência de João Félix.",
+      "note": "O Fixtured e o 365Scores registam o golo aos 58 minutos. A TNT Sports regista-o aos 59."
+    }
+  }
+}

@@ -1,0 +1,743 @@
+import { eventCopy, goalCopy, labelName, language, locales, message, teamName } from './i18n.js';
+import { animateChange, installMotion, positionInitialAnchor, scrollToContent, watchReveals } from './motion.js';
+import { pageMeta } from './page-meta.js';
+
+const main = document.querySelector('main');
+const matchNav = document.querySelector('#match-nav');
+const matchNavLabel = matchNav.querySelector('span');
+const matchNavStatus = document.querySelector('#match-nav-status');
+const view = location.pathname;
+const params = new URLSearchParams(location.search);
+const lang = language(params.get('lang'));
+const locale = locales[lang].tag;
+const t = (key, values) => message(lang, key, values);
+const shotName = (value) => labelName(value, lang);
+const opponentName = (value) => teamName(value, lang);
+
+function pageUrl(path, selectedLanguage = lang) {
+  const url = new URL(path, location.origin);
+  if (selectedLanguage === 'es') url.searchParams.delete('lang');
+  else url.searchParams.set('lang', selectedLanguage);
+  return url.pathname + url.search + url.hash;
+}
+
+function translateShell() {
+  document.documentElement.lang = locale;
+  for (const element of document.querySelectorAll('[data-copy]')) element.textContent = t(element.dataset.copy);
+  for (const element of document.querySelectorAll('[data-copy-label]')) element.setAttribute('aria-label', t(element.dataset.copyLabel));
+  for (const link of document.querySelectorAll('.site-header a[href], .site-footer a[href]')) link.href = pageUrl(link.href);
+  const menu = document.querySelector('#language-menu');
+  const trigger = menu.querySelector('summary');
+  trigger.setAttribute('aria-label', `${t('language')}: ${locales[lang].name}`);
+  document.querySelector('#current-language').textContent = lang.toUpperCase();
+
+  const makeLanguageOptions = (compact) => Object.entries(locales).map(([key, entry]) => {
+    const item = document.createElement('li');
+    const link = document.createElement('a');
+    link.href = pageUrl(location.href, key);
+    link.hreflang = entry.tag;
+    link.lang = entry.tag;
+    link.textContent = compact ? key.toUpperCase() : entry.name;
+    if (compact) link.setAttribute('aria-label', entry.name);
+    if (lang === key) link.setAttribute('aria-current', 'true');
+    item.append(link);
+    return item;
+  });
+  const options = document.querySelector('#language-options');
+  options.replaceChildren(...makeLanguageOptions(false));
+  document.querySelector('#mobile-language-options')?.replaceChildren(...makeLanguageOptions(true));
+  menu.addEventListener('toggle', () => {
+    if (!menu.open) return;
+    for (const link of options.querySelectorAll('a')) link.href = pageUrl(location.href, language(link.lang.slice(0, 2)));
+  });
+  document.addEventListener('click', (event) => {
+    if (menu.open && !menu.contains(event.target)) menu.open = false;
+  });
+  menu.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape' && menu.open) {
+      menu.open = false;
+      event.stopPropagation();
+      trigger.focus();
+    }
+  });
+}
+
+translateShell();
+
+function installMobileMenu() {
+  const trigger = document.querySelector('#menu-toggle');
+  if (!trigger) return;
+  const panel = document.querySelector('#header-navigation');
+  const languageMenu = panel.querySelector('#language-menu');
+  const isOpen = () => trigger.getAttribute('aria-expanded') === 'true';
+  const close = () => {
+    trigger.setAttribute('aria-expanded', 'false');
+    languageMenu.open = false;
+  };
+  trigger.addEventListener('click', () => {
+    if (isOpen()) close();
+    else {
+      for (const link of panel.querySelectorAll('#mobile-language-options a')) {
+        link.href = pageUrl(location.href, language(link.lang.slice(0, 2)));
+      }
+      trigger.setAttribute('aria-expanded', 'true');
+    }
+  });
+  trigger.parentElement.addEventListener('keydown', (event) => {
+    if (event.key !== 'Escape' || !isOpen() || event.defaultPrevented) return;
+    close();
+    trigger.focus();
+  });
+  document.addEventListener('click', (event) => {
+    if (!isOpen() || trigger.contains(event.target)) return;
+    if (!panel.contains(event.target) || event.target.closest('a[href]')) close();
+  });
+  matchMedia('(max-width: 700px)').addEventListener('change', close);
+}
+
+installMobileMenu();
+if (view === '/') {
+  document.body.classList.add('home-view');
+  matchNav.href = '#partido';
+  document.querySelector('#schedule-nav').href = '#proximos';
+}
+installMotion();
+
+const dateFormat = new Intl.DateTimeFormat(locale, {
+  day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC',
+});
+const timeFormat = new Intl.DateTimeFormat(locale, {
+  dateStyle: 'medium', timeStyle: 'short',
+});
+const fixtureDateFormat = new Intl.DateTimeFormat(locale, {
+  weekday: 'short', day: 'numeric', month: 'short', year: 'numeric',
+});
+const fixtureTimeFormat = new Intl.DateTimeFormat(locale, {
+  hour: 'numeric', minute: '2-digit',
+});
+const numberFormat = new Intl.NumberFormat(locale, { useGrouping: 'always' });
+const formatDate = (date) => date ? dateFormat.format(new Date(date + 'T00:00:00Z')) : '';
+const formatTime = (instant) => instant ? timeFormat.format(new Date(instant)) : '';
+
+for (const link of document.querySelectorAll('[data-view]')) {
+  if (link.dataset.view === view) link.setAttribute('aria-current', 'page');
+}
+
+function escape(value) {
+  return String(value ?? '').replace(/[&<>"']/g, (c) => ({
+    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
+  })[c]);
+}
+
+function linkTo(url, title, className = '') {
+  let href;
+  try {
+    const target = new URL(url);
+    if (target.protocol === 'https:') href = target.href;
+  } catch {
+    return '';
+  }
+  return href ? `<a href="${escape(href)}" target="_blank" rel="noopener noreferrer" class="${className}">${escape(title)}</a>` : '';
+}
+
+function info(parts) {
+  return parts.filter(Boolean).map(escape).join(' <span aria-hidden="true">·</span> ');
+}
+
+function goalScore(goal) {
+  return `${escape(opponentName(goal.team))} ${escape(goal.result || goal.score || 'vs')} ${escape(opponentName(goal.opponent))}`;
+}
+
+function goalUrl(goal) {
+  return escape(pageUrl(`/historial?gol=${goal.number}`));
+}
+
+function tags(goal) {
+  return goal.tags.map((tag) => `<span class="tag">${escape(shotName(tag))}</span>`).join('');
+}
+
+function meter(state) {
+  const value = Math.min(state.count, state.milestone);
+  return `<progress class="goal-progress" aria-label="${t('progress', { number: numberFormat.format(state.milestone) })}" value="${value}" max="${state.milestone}">${Math.round(100 * value / state.milestone)}%</progress>`;
+}
+
+function remaining(state) {
+  const left = Math.max(0, state.milestone - state.count);
+  if (!left) return t('achieved');
+  return left === 1 ? t('remainingOne') : t('remainingMany', { number: numberFormat.format(left) });
+}
+
+function statusText(state) {
+  if (state.liveMatch && state.health === 'connected') {
+    return ['live', t('inProgress')];
+  }
+  if (state.liveMatch || state.health === 'degraded') return ['warn', t('delayed')];
+  if (state.health === 'connecting') return ['neutral', t('connecting')];
+  if (state.observation) return ['neutral', t('observed')];
+  if (state.health === 'archive') return ['neutral', t('archiveMode')];
+  return ['neutral', t('noMatch')];
+}
+
+function updateMatchNav(state, statusOverride) {
+  const live = state.liveMatch && (state.demo || state.health === 'connected') && !state.stale;
+  const warning = state.liveMatch && !live;
+  const label = t(live ? 'liveNav' : state.liveMatch ? 'match' : 'lastMatch');
+  const status = statusOverride ?? (state.demo ? t('matchDemo') : warning ? t('delayed') : '');
+  matchNav.dataset.tone = live ? 'live' : warning ? 'warn' : '';
+  if (matchNavLabel.textContent !== label) matchNavLabel.textContent = label;
+  if (matchNavStatus.textContent !== status) matchNavStatus.textContent = status;
+}
+
+function latestCard(goal, demo = false) {
+  const caption = info([formatDate(goal.date), goal.minute, shotName(goal.tags[0]), goal.result ? null : goal.score ? t('scoreAtGoal') : null]);
+  return `<article class="latest">
+    <p class="label">${goal.provisional ? t('lastReported') : t('lastConfirmed')}</p>
+    <div class="latest-body">
+      <strong class="goal-number">#${goal.number}</strong>
+      <div class="latest-copy"><h2>${goalScore(goal)}</h2><p class="muted">${caption}</p></div>
+      ${demo ? '' : `<a href="${goalUrl(goal)}" class="button">${goal.video ? t('goalAndVideo') : t('goalDetails')}</a>`}
+    </div>
+  </article>`;
+}
+
+function table(goals, { current = 0, inArchive = false } = {}) {
+  return `<div class="table-wrap">
+    <table class="goals-table">
+      <thead><tr><th scope="col">${t('goal')}</th><th scope="col">${t('match')}</th><th scope="col" class="date-cell">${t('date')}</th><th scope="col" class="shot-cell">${t('shot')}</th></tr></thead>
+      <tbody>${goals.map((goal) => `<tr ${goal.number === current ? 'class="selected"' : ''} data-goal-row="${goal.number}">
+        <th scope="row"><a href="${goalUrl(goal)}" ${inArchive ? `data-goal="${goal.number}"` : ''} ${goal.number === current ? 'aria-current="true"' : ''}>#${goal.number}</a></th>
+        <td><a href="${goalUrl(goal)}" class="match-link" ${inArchive ? `data-goal="${goal.number}"` : ''}>${goalScore(goal)}</a>
+          <span class="mobile-meta">${info([formatDate(goal.date), ...goal.tags.map(shotName)])}</span></td>
+        <td class="date-cell muted">${escape(formatDate(goal.date))}</td>
+        <td class="shot-cell muted">${info(goal.tags.map(shotName)) || '—'}</td>
+      </tr>`).join('')}</tbody>
+    </table>
+  </div>`;
+}
+
+function homeUrl({ demo = '', anchor = '' } = {}) {
+  const query = new URLSearchParams();
+  if (demo) query.set('demo', demo);
+  return escape(pageUrl(`/${query.size ? `?${query}` : ''}${anchor ? `#${anchor}` : ''}`));
+}
+
+const rendered = new WeakMap();
+function updateSection(node, html) {
+  if (rendered.get(node) === html) return;
+  node.innerHTML = html;
+  rendered.set(node, html);
+}
+
+function startHome() {
+  main.innerHTML = `<section class="stadium" aria-labelledby="home-title">
+    <div class="stadium-world" aria-hidden="true"><canvas></canvas><div class="world-fallback"></div></div>
+    <div class="stadium-athlete" aria-hidden="true"><img src="/assets/ronaldo-home.webp" alt="" fetchpriority="high"></div>
+    <div class="stadium-shade" aria-hidden="true"></div>
+    <div class="stadium-content wrap">
+      <div class="stadium-copy">
+        <h1 id="home-title">${t('toward')}</h1>
+        <p class="stadium-name">Cristiano Ronaldo</p>
+        <div class="stadium-tally" aria-live="polite"></div>
+        <div class="stadium-meter"></div>
+      </div>
+      <div class="stadium-match-slot"></div>
+    </div>
+    <div class="stadium-footer wrap">
+      <div class="stadium-latest"></div>
+      <a class="stadium-scroll" href="#goles"><span>${t('recentGoals')}</span><span class="down-icon" aria-hidden="true"></span></a>
+    </div>
+  </section>
+  <div class="wrap home-content">
+    <section class="match-section" id="partido" aria-labelledby="partido-title" data-anchor tabindex="-1"><div class="match-section-content" data-reveal></div></section>
+    <div class="match-widget-slot"></div>
+    <section class="upcoming-section" id="proximos" aria-labelledby="upcoming-title" data-anchor tabindex="-1" data-reveal>
+      <div class="section-heading upcoming-heading"><h2 id="upcoming-title">${t('upcomingMatches')}</h2><p class="muted mono">${t('localTime')}</p></div>
+      <div class="upcoming-content"></div>
+    </section>
+    <section class="home-archive" id="goles" aria-labelledby="history-teaser" data-anchor tabindex="-1">
+      <div class="section-heading" data-reveal><h2 id="history-teaser">${t('recentGoals')}</h2><a href="${pageUrl('/historial')}" class="button outline">${t('openArchive')}</a></div>
+      <div class="home-goal-list" data-reveal="secondary"></div>
+    </section>
+  </div>`;
+  const element = main.querySelector('.stadium');
+  if ('WebGL2RenderingContext' in window && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    void import('/assets/home-scene.js').then(({ mountStadium }) => mountStadium(element)).catch(() => {});
+  }
+}
+
+function heroMatch(state) {
+  const match = state.liveMatch;
+  if (!match) return '';
+  const [tone, label] = state.demo ? ['live', t('liveDemo')] : statusText(state);
+  const score = match.homeGoals == null || match.awayGoals == null ? 'vs' : `${match.homeGoals}–${match.awayGoals}`;
+  const ronaldo = match.events?.find((event) => event.ronaldo && !event.pending && /^Gol(?! anulado)/.test(event.title));
+  const event = match.ronaldoReview ? t('possibleVar') :
+    ronaldo ? `${t('ronaldoGoal')} · ${ronaldo.minute ?? ''}` : '';
+  return `<aside class="stadium-match" aria-label="${t('inProgress')}" aria-live="polite">
+    <div class="stadium-match-status"><span class="match-live-label" data-tone="${tone}">${escape(label)}</span><span class="mono">${escape(match.minute)}</span></div>
+    <div class="stadium-teams"><span>${escape(opponentName(match.home))}</span><strong>${escape(score)}</strong><span>${escape(opponentName(match.away))}</span></div>
+    ${event ? `<p class="stadium-event ${match.ronaldoReview ? 'in-review' : ''}">${escape(event)}</p>` : ''}
+    <div class="stadium-match-actions"><a href="#partido">${t('timeline')}</a>
+      ${linkTo(match.watch, t('watch'))}
+      ${state.demo ? `<a href="${homeUrl({ demo: state.demo === 'confirmado' ? 'revision' : 'confirmado' })}">${state.demo === 'confirmado' ? t('reset') : t('confirm')}</a>` : ''}
+    </div>
+  </aside>`;
+}
+
+function renderHome(state) {
+  const firstRender = !main.querySelector('.stadium');
+  if (firstRender) startHome();
+  const stadium = main.querySelector('.stadium');
+  const tally = stadium.querySelector('.stadium-tally');
+  const previousCount = tally.querySelector('strong')?.textContent;
+  const liveSlot = stadium.querySelector('.stadium-match-slot');
+  const previousScore = liveSlot.querySelector('.stadium-teams strong')?.textContent;
+  stadium.classList.toggle('has-live', Boolean(state.liveMatch));
+  stadium.classList.toggle('milestone', state.count >= state.milestone);
+  document.querySelector('#home-title').textContent = state.count >= state.milestone ? t('reached') : t('toward');
+  updateSection(tally, `<strong>${numberFormat.format(state.count)}</strong>
+    <span aria-hidden="true">/ ${numberFormat.format(state.milestone)}</span><span class="sr-only">${t('target', { number: numberFormat.format(state.milestone) })}</span>`);
+  const percent = new Intl.NumberFormat(locale, { maximumFractionDigits: 1 }).format(Math.min(100, state.count / state.milestone * 100));
+  updateSection(main.querySelector('.stadium-meter'), `${meter(state)}
+    <div class="meter-foot"><strong>${remaining(state)}</strong><span>${percent} %</span></div>`);
+  updateSection(liveSlot, heroMatch(state));
+  const score = liveSlot.querySelector('.stadium-teams strong');
+  if (!firstRender && score && previousScore !== score.textContent) animateChange(score);
+  const count = tally.querySelector('strong');
+  if (previousCount && previousCount !== count.textContent) animateChange(count);
+
+  const goal = state.latestGoal;
+  const dot = '<span aria-hidden="true">·</span>';
+  const goalMeta = `<span>#${goal.number}</span>${dot}<span class="goal-opponent">${escape(opponentName(goal.opponent))}</span>${goal.minute ? `${dot}<span>${escape(goal.minute)}</span>` : ''}`;
+  updateSection(main.querySelector('.stadium-latest'), state.demo && goal.provisional
+    ? `<span class="stadium-goal-link"><span class="label">${t('simulatedGoal')}</span><strong class="stadium-goal-meta">${goalMeta}</strong></span>`
+    : `<a class="stadium-goal-link" href="${goalUrl(goal)}"><span class="label">${goal.provisional ? t('lastReported') : t('lastGoal')}</span><strong class="stadium-goal-meta">${goalMeta}</strong><span class="arrow-icon" aria-hidden="true"></span></a>`);
+  renderMatchSection(state);
+  renderUpcoming(state.upcomingMatches ?? []);
+  updateSection(main.querySelector('.home-goal-list'), `${latestCard(state.latestGoal, Boolean(state.demo))}${table(state.recentGoals)}`);
+  if (firstRender) {
+    positionInitialAnchor();
+    watchReveals(main);
+  }
+}
+
+function scoreBox(match, state) {
+  const isObservation = match.status === 'OBS';
+  const isFinal = ['FT', 'AET', 'PEN'].includes(match.status);
+  const active = !isObservation && !isFinal && match.status !== 'NS';
+  const pill = state.demo ? t('live') : isObservation ? t('snapshot') : isFinal ? t('fullTime') :
+    active ? statusText(state)[1] : t('nextMatch');
+  const score = match.homeGoals == null || match.awayGoals == null ? 'vs' : `${match.homeGoals}–${match.awayGoals}`;
+  const lastGoal = state.latestGoal;
+  const matchesScorer = state.demo
+    ? state.demo === 'confirmado'
+    : Boolean((match.id && lastGoal.fixtureId === match.id) ||
+      (lastGoal.date === match.date && [match.home, match.away].includes(lastGoal.opponent)));
+  const message = match.ronaldoReview ? t('possible') :
+    matchesScorer ? t('goalByNumber', { number: lastGoal.number }) : active ? t('following') : '';
+  const subtext = match.ronaldoReview ? t('pending') :
+    matchesScorer ? info([lastGoal.minute, lastGoal.provisional ? t('provider') : t('confirmed')]) :
+      active ? t('whenUpdated') : '';
+  return `<section class="match-board" aria-label="${t('scoreboard')}">
+    <div class="match-main">
+      <div class="match-top"><div class="match-state"><span class="status-chip ${active && state.health !== 'degraded' ? 'active' : ''}">${escape(pill)}</span>
+        <span class="mono">${escape(match.minute ?? (match.kickoff && match.status === 'NS' ? formatTime(match.kickoff) : ''))}</span></div>
+        <span class="match-competition">${escape(labelName(match.competition, lang))}</span></div>
+      <div class="teams"><strong>${escape(opponentName(match.home))}</strong><span class="match-numeral">${escape(score)}</span><strong>${escape(opponentName(match.away))}</strong></div>
+      ${match.homePenalties != null && match.awayPenalties != null ? `<p class="shootout">${t('penalties')} ${match.homePenalties}–${match.awayPenalties}</p>` : ''}
+      ${message ? `<div class="match-event ${match.ronaldoReview ? 'review' : ''}"><strong>${escape(message)}</strong><p>${subtext}</p></div>` : ''}
+      ${isObservation ? `<p class="match-note">${t('inPlaySnapshot')}</p>` : ''}
+      <div class="match-links">${linkTo(match.watch, t('watch'), 'button lime')}${linkTo(match.source, isObservation ? t('openLive') : t('scoreSource'), 'external-light')}</div>
+    </div>
+  </section>`;
+}
+
+function resultWidget(match) {
+  if (!/^https:\/\/widgets\.sofascore\.com\/en\/embed\/liveResult\?id=\d+&widgetTheme=light$/.test(match.widget ?? '')) return '';
+  return `<section class="result-widget" aria-label="${t('widget')}">
+    <h2>${t('widget')}</h2>
+    <iframe src="${escape(match.widget)}" title="${t('widget')}" loading="lazy"></iframe>
+    ${linkTo(match.source, t('openSofa'), 'text-link')}
+  </section>`;
+}
+
+function renderMatchSection(state) {
+  const match = state.liveMatch ?? state.observation ?? state.lastMatch;
+  const title = state.liveMatch ? t('inProgress') : state.observation ? t('followMatch') : t('lastMatch');
+  const entries = match.events?.length ? match.events.map((event) => `<li class="${event.pending ? 'event-review' : event.ronaldo ? 'event-ronaldo' : ''}">
+    <span class="mono">${escape(event.minute ?? '—')}</span><strong>${escape(eventCopy(event.title, lang))}</strong><span class="muted">${escape(eventCopy(event.player, lang))}</span></li>`).join('') : '';
+  const demoLink = state.demo === 'confirmado' ? ['revision', t('resetDemo')] : ['confirmado', t('confirmDemo')];
+  const note = state.liveMatch && state.health === 'degraded'
+    ? `<p class="status-note">${t('delayedNotice')}</p>` : '';
+  updateSection(main.querySelector('.match-section-content'), `<div class="section-heading">
+    <h2 id="partido-title">${title}</h2>
+    ${state.demo ? `<a href="${homeUrl({ anchor: 'partido' })}" class="button outline">${t('exitDemo')}</a>` : ''}
+    </div>
+    ${state.demo ? `<div class="demo-bar"><span class="label">${t('matchDemo')}</span><a href="${homeUrl({ demo: demoLink[0], anchor: 'partido' })}" class="text-link">${demoLink[1]}</a></div>` : note}
+    <div class="home-match-grid">
+      ${scoreBox(match, state)}
+      <section class="timeline" aria-labelledby="timeline-title"><h2 id="timeline-title">${t('timeline')}</h2>
+        ${entries ? `<ol>${entries}</ol>` : `<p class="muted">${t('noEvents')}</p>`}
+      </section>
+    </div>`);
+  const widget = resultWidget(match);
+  updateSection(main.querySelector('.match-widget-slot'), widget
+    ? `<details class="home-match-widget"><summary>${t('viewSofa')}</summary>${widget}</details>` : '');
+}
+
+function renderUpcoming(matches) {
+  const cards = matches.map(({ home, away, competition, kickoff, ronaldoListed, source }) => {
+    const date = new Date(kickoff);
+    return `<li class="fixture-card">
+      <div class="fixture-main">
+        <p class="label">${escape(shotName(competition))}</p>
+        <time class="fixture-time mono" datetime="${date.toISOString()}">${info([fixtureDateFormat.format(date), fixtureTimeFormat.format(date)])}</time>
+        <h3>${escape(opponentName(home))} <span>vs.</span> ${escape(opponentName(away))}</h3>
+      </div>
+      <div class="fixture-footer">
+        <span class="fixture-status${ronaldoListed ? ' is-listed' : ''}">
+          <span class="fixture-status-icon" aria-hidden="true"></span>
+          ${t(ronaldoListed ? 'ronaldoListed' : 'lineupPending')}
+        </span>
+        ${linkTo(source, t('calendarSource'), 'fixture-source')}
+      </div>
+    </li>`;
+  }).join('');
+  updateSection(main.querySelector('.upcoming-content'), cards
+    ? `<ol class="fixture-grid" role="list">${cards}</ol>`
+    : `<p class="fixture-empty muted">${t('noUpcomingMatches')}</p>`);
+}
+
+function videoBlock(video, number, alternate) {
+  if (!video) return `<p class="muted">${t('videoPending')}</p>`;
+  const canEmbed = video.embed !== false && /^[\w-]{11}$/.test(video.youtubeId ?? '');
+  const start = video.start ?? 0;
+  const end = canEmbed && Number.isInteger(video.end) && video.end > start ? video.end : null;
+  const title = t(end !== null ? 'playGoal' : video.start != null ? 'playFromGoal' : 'viewVideo', { number });
+  const direct = linkTo(video.url, canEmbed ? t('original') : title, canEmbed ? 'video-source' : 'video-link');
+  if (!direct) return '';
+  return `<div class="goal-video">${canEmbed ? `<button type="button" class="video-play" data-video="${escape(video.youtubeId)}" data-video-start="${start}" data-video-end="${end ?? ''}" aria-label="${title}">
+    <span class="play-icon" aria-hidden="true"></span><span><strong>${title}</strong><span>${escape(labelName(video.label, lang))}</span></span>
+    </button>` : `<div class="video-link-box"><span class="play-icon" aria-hidden="true"></span><div>${direct}<span>${escape(labelName(video.label, lang))}</span></div></div>`}
+    ${end === null ? `<p class="video-note muted">${t('videoMayIncludeOtherGoals')}</p>` : ''}
+    <div class="video-sources">${canEmbed ? direct : ''}
+      ${linkTo(alternate?.url, t('alternateVideo'), 'video-source')}</div></div>`;
+}
+
+function detail(goal, selectedCount) {
+  return `<article class="goal-detail" aria-labelledby="goal-title" tabindex="-1">
+    <p class="detail-number" id="goal-title">${t('goalNumber', { number: goal.number })}</p>
+    <h2>${goalScore(goal)}</h2>
+    <p class="muted">${info([formatDate(goal.date), goal.minute, labelName(goal.competition, lang)])}</p>
+    ${goal.tags.length ? `<div class="tags">${tags(goal)}</div>` : `<p class="tag muted">${t('unverified')}</p>`}
+    ${videoBlock(goal.video, goal.number, goal.alternateVideo)}
+    ${goal.description ? `<p class="goal-description">${escape(goalCopy(goal, 'description', lang))}</p>` : ''}
+    ${goal.score && goal.score !== goal.result ? `<p class="muted">${t('scoreWhen')} <strong>${escape(goal.score)}</strong></p>` : ''}
+    ${goal.note ? `<p class="goal-note">${escape(goalCopy(goal, 'note', lang))}</p>` : ''}
+    <div class="goal-sources">${linkTo(goal.source || goal.archiveSource, t('viewSource'), 'text-link')}
+      ${goal.detailSource !== goal.source ? linkTo(goal.detailSource, t('finishSource'), 'text-link') : ''}
+      <div class="goal-step" role="group" aria-label="${t('pagination')}">
+        ${goal.number > 1 ? `<a href="${goalUrl({ number: goal.number - 1 })}" data-goal="${goal.number - 1}" aria-label="${t('previousGoal', { number: goal.number - 1 })}">${t('previous')}</a>` : ''}
+        ${goal.number < selectedCount ? `<a href="${goalUrl({ number: goal.number + 1 })}" data-goal="${goal.number + 1}" aria-label="${t('nextGoal', { number: goal.number + 1 })}">${t('next')}</a>` : ''}
+      </div>
+    </div>
+    <a class="back-to-results" href="#archive-results">${t('backToResults')}</a>
+  </article>`;
+}
+
+async function request(path, signal) {
+  const response = await fetch(path, { signal, headers: { Accept: 'application/json' } });
+  if (!response.ok) throw new Error(t('requestError'));
+  return response.json();
+}
+
+function startHistory(state, initialArchive) {
+  main.innerHTML = `<header class="page-heading"><h1>${t('goalHistory')}</h1>
+    <p class="muted">${t('archiveIntro')}</p></header>
+    <form id="filters" class="filters" role="search">
+      <label class="search-box"><span class="sr-only">${t('searchGoals')}</span><input type="search" name="q" placeholder="${t('searchPlaceholder')}" maxlength="120"></label>
+      <details class="filter-options">
+        <summary><span>${t('filterGoals')}</span><span class="filter-count" hidden></span></summary>
+        <div class="filter-fields">
+          <label><span class="filter-label sr-only">${t('team')}</span><select name="team"><option value="">${t('team')}</option></select></label>
+          <label><span class="filter-label sr-only">${t('finish')}</span><select name="type"><option value="">${t('finish')}</option></select></label>
+          <label class="competition-filter"><span class="filter-label sr-only">${t('competition')}</span><select name="competition"><option value="">${t('competition')}</option></select></label>
+          <label class="sort"><span class="filter-label sr-only">${t('order')}</span><select name="order"><option value="desc">${t('recent')}</option><option value="asc">${t('oldest')}</option></select></label>
+        </div>
+        <button class="filter-reset" type="button" data-reset hidden>${t('clearFilters')}</button>
+      </details>
+    </form>
+    <div class="history-layout">
+      <div class="detail-slot" id="detail-slot"></div>
+      <section class="archive-results" id="archive-results" aria-label="${t('results')}" tabindex="-1"><p class="label results-label" id="results-count" role="status">${t('searching')}</p><div id="results"></div>
+        <p class="archive-method muted">${t('archiveNote')} <a href="${pageUrl('/fuentes')}">${t('aboutArchive')}</a></p></section>
+    </div>`;
+  const form = main.querySelector('#filters');
+  const filterOptions = form.querySelector('.filter-options');
+  const filterCount = form.querySelector('.filter-count');
+  const filterReset = form.querySelector('.filter-reset');
+  const compact = matchMedia('(max-width: 820px)');
+  const results = main.querySelector('#results');
+  const detailSlot = main.querySelector('#detail-slot');
+  const resultsCount = main.querySelector('#results-count');
+  const names = ['q', 'team', 'competition', 'type', 'order'];
+  let currentPage = Number(params.get('pagina')) || 1;
+  let selected = Number(params.get('gol')) || 0;
+  let explicitGoal = selected > 0;
+  let activeDetail = 0;
+  let data;
+  let loadResults;
+  let loadDetail;
+  let searchTimer;
+  const initial = Object.fromEntries(names.map((name) => [name, params.get(name) ?? (name === 'order' ? 'desc' : '')]));
+  form.elements.q.value = initial.q;
+  form.elements.order.value = initial.order;
+  filterOptions.open = !compact.matches;
+
+  function updateFilterLabels() {
+    const active = names.slice(1).filter((name) => form.elements[name].value && (name !== 'order' || form.elements[name].value !== 'desc')).length;
+    for (const [name, wide, narrow] of [['team', 'team', 'allTeams'], ['competition', 'competition', 'allCompetitions'], ['type', 'finish', 'allFinishes']]) {
+      form.elements[name].options[0].textContent = t(compact.matches ? narrow : wide);
+    }
+    filterCount.hidden = !active;
+    filterCount.textContent = active ? numberFormat.format(active) : '';
+    filterReset.hidden = !active;
+  }
+
+  compact.addEventListener('change', () => {
+    filterOptions.open = !compact.matches;
+    updateFilterLabels();
+  });
+
+  function setOptions(result, values) {
+    const groups = [['team', t('team'), result.filters.teams, opponentName],
+      ['competition', t('competition'), result.filters.competitions, shotName],
+      ['type', t('finish'), [...result.filters.types, 'Sin clasificar'], shotName]];
+    for (const [name, title, options, display] of groups) {
+      const select = form.elements[name];
+      select.replaceChildren(new Option(title, ''), ...options.map((option) => new Option(display(option), option)));
+      select.value = values[name] || '';
+    }
+    updateFilterLabels();
+  }
+
+  function updateUrl() {
+    const query = new URLSearchParams();
+    for (const name of names) {
+      const value = form.elements[name].value;
+      if (value && !(name === 'order' && value === 'desc')) query.set(name, value);
+    }
+    if (currentPage > 1) query.set('pagina', currentPage);
+    if (explicitGoal && selected) query.set('gol', selected);
+    window.history.replaceState(null, '', pageUrl(`/historial${query.size ? `?${query}` : ''}`));
+  }
+
+  function updatePageCopy(goal) {
+    const filtered = ['q', 'team', 'competition', 'type'].some((name) => form.elements[name].value.trim()) ||
+      form.elements.order.value === 'asc';
+    const { title, description } = pageMeta(view, lang, { goal, page: filtered ? 1 : currentPage });
+    document.title = title;
+    document.querySelector('meta[name="description"]').content = description;
+  }
+
+  function drawResults() {
+    resultsCount.textContent = t(data.total === 1 ? 'oneResult' : 'manyResults', { number: numberFormat.format(data.total) });
+    const pager = data.pages > 1 ? `<div class="pagination" aria-label="${t('pagination')}">
+      <button type="button" class="button outline" data-page="${data.page - 1}" ${data.page === 1 ? 'disabled' : ''}>${t('previous')}</button>
+      <span>${t('page', { current: data.page, total: data.pages })}</span>
+      <button type="button" class="button outline" data-page="${data.page + 1}" ${data.page === data.pages ? 'disabled' : ''}>${t('next')}</button></div>` : '';
+    results.innerHTML = data.total ? table(data.goals, { current: selected, inArchive: true }) + pager :
+      `<div class="empty"><h2>${t('noResults')}</h2><p>${t('adjustResults')}</p><button class="button outline" type="button" data-reset>${t('clearFilters')}</button></div>`;
+  }
+
+  async function selectGoal(number, focus = false, initialGoal = null) {
+    selected = number;
+    if (focus) explicitGoal = true;
+    if (data) drawResults();
+    updateUrl();
+    if (!number) {
+      loadDetail?.abort();
+      detailSlot.innerHTML = '';
+      activeDetail = 0;
+      updatePageCopy();
+      return;
+    }
+    if (number === activeDetail && !focus) return;
+    loadDetail?.abort();
+    const controller = new AbortController();
+    loadDetail = controller;
+    try {
+      const goal = initialGoal ?? data?.goals.find((g) => g.number === number) ??
+        await request(`/api/goals/${number}`, controller.signal);
+      if (controller.signal.aborted) return;
+      detailSlot.innerHTML = detail(goal, state.count);
+      updatePageCopy(explicitGoal ? goal : null);
+      activeDetail = number;
+      if (focus) {
+        const article = detailSlot.querySelector('article');
+        if (compact.matches) scrollToContent(article);
+        else article.focus({ preventScroll: true });
+        animateChange(article, { distance: 5, duration: 280 });
+      }
+    } catch (error) {
+      if (error.name === 'AbortError') return;
+      detailSlot.innerHTML = `<p class="empty">${t('goalError')}</p>`;
+      activeDetail = 0;
+    }
+  }
+
+  async function refresh(values, keepSelection = false) {
+    loadResults?.abort();
+    const controller = new AbortController();
+    loadResults = controller;
+    const query = new URLSearchParams({ ...values, page: currentPage });
+    results.setAttribute('aria-busy', 'true');
+    try {
+      const next = await request(`/api/goals?${query}`, controller.signal);
+      if (controller.signal.aborted) return;
+      data = next;
+      currentPage = data.page;
+      if (!keepSelection) explicitGoal = false;
+      setOptions(data, values);
+      await selectGoal(keepSelection && selected ? selected : compact.matches ? 0 : data.goals[0]?.number ?? 0);
+    } catch (error) {
+      if (error.name === 'AbortError') return;
+      resultsCount.textContent = t('archiveError');
+      results.innerHTML = `<div class="empty"><p>${t('resultsError')}</p><button class="button outline" data-retry>${t('retry')}</button></div>`;
+    } finally {
+      if (loadResults === controller) results.removeAttribute('aria-busy');
+    }
+  }
+
+  const currentValues = () => Object.fromEntries(new FormData(form));
+  const newSearch = () => {
+    clearTimeout(searchTimer);
+    currentPage = 1;
+    void refresh(currentValues());
+  };
+  form.addEventListener('submit', (event) => {
+    event.preventDefault();
+    newSearch();
+  });
+  form.elements.q.addEventListener('input', () => {
+    clearTimeout(searchTimer);
+    searchTimer = setTimeout(newSearch, 220);
+  });
+  form.addEventListener('change', (event) => {
+    if (event.target.matches('select')) {
+      updateFilterLabels();
+      newSearch();
+    }
+  });
+  main.addEventListener('click', (event) => {
+    const item = event.target.closest('[data-goal], [data-page], [data-reset], [data-retry], [data-video]');
+    if (!item) return;
+    if (item.hasAttribute('data-goal')) {
+      if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+      event.preventDefault();
+      void selectGoal(Number(item.dataset.goal), true);
+    }
+    if (item.hasAttribute('data-page')) {
+      currentPage = Number(item.dataset.page);
+      void refresh(currentValues());
+    }
+    if (item.hasAttribute('data-retry')) void refresh(currentValues());
+    if (item.hasAttribute('data-reset')) {
+      for (const name of names) form.elements[name].value = name === 'order' ? 'desc' : '';
+      updateFilterLabels();
+      newSearch();
+    }
+    if (/^[\w-]{11}$/.test(item.dataset.video ?? '')) {
+      const iframe = document.createElement('iframe');
+      const start = Math.max(0, Number.parseInt(item.dataset.videoStart, 10) || 0);
+      const end = Number.parseInt(item.dataset.videoEnd, 10);
+      const playback = new URLSearchParams({ autoplay: '1', playsinline: '1', start });
+      if (end > start) playback.set('end', end);
+      iframe.src = `https://www.youtube-nocookie.com/embed/${item.dataset.video}?${playback}`;
+      iframe.title = item.getAttribute('aria-label');
+      iframe.allow = 'autoplay; encrypted-media; picture-in-picture';
+      iframe.allowFullscreen = true;
+      item.replaceWith(iframe);
+      iframe.focus();
+    }
+  });
+
+  if (initialArchive) {
+    data = initialArchive.results;
+    currentPage = data.page;
+    setOptions(data, initial);
+    void selectGoal(selected || (compact.matches ? 0 : data.goals[0]?.number ?? 0), false, initialArchive.selected);
+  } else {
+    void refresh(initial, true);
+  }
+}
+
+function renderSources(state) {
+  main.innerHTML = `<article class="sources">
+    <header class="page-heading"><h1>${t('sources')}</h1></header>
+    <h2>${t('whatCounts')}</h2>
+    <p>${t('rules')}</p>
+    <h2>${t('verifiedHistory')}</h2>
+    <p>${t('archiveSource', {
+      count: numberFormat.format(state.attribution.count),
+      cutoff: escape(formatDate(state.attribution.cutoff)),
+      wiki: linkTo(state.attribution.url, t('wikipedia'), 'text-link'),
+      license: linkTo(state.attribution.license, 'CC BY-SA 4.0', 'text-link'),
+    })}</p>
+    <h2>${t('liveSources')}</h2>
+    <p>${t('providerRules', { api: linkTo('https://www.api-football.com/documentation-v3', 'API-Football', 'text-link') })}</p>
+    <p>${escape(statusText(state)[1])}.${state.lastSync ? ` ${t('lastUpdate', { time: escape(formatTime(state.lastSync)) })}` : ''}</p>
+    <h2>${t('upcomingMatches')}</h2>
+    <p>${t('calendarRules')}</p>
+    <h2>${t('videoSources')}</h2>
+    <p>${t('videoRules')}</p>
+  </article>`;
+}
+
+function loadStatus() {
+  const demo = view === '/' && ['revision', 'confirmado'].includes(params.get('demo'));
+  const path = demo ? `/api/demo?estado=${params.get('demo')}` : '/api/status';
+  const payload = document.querySelector('#initial-state');
+  const boot = payload ? JSON.parse(payload.textContent) : null;
+  if (boot?.missing) return;
+  let initialized = false;
+  let lastView = '';
+  let currentMatch = null;
+
+  function applyState(state, archive) {
+    currentMatch = state.liveMatch;
+    updateMatchNav(state);
+    if (view === '/historial' && !initialized) startHistory(state, archive);
+    if (view === '/fuentes' && !initialized) renderSources(state);
+    if (view === '/') {
+      const visibleState = JSON.stringify([state.count, state.latestGoal, state.liveMatch, state.upcomingMatches,
+        state.lastMatch, state.observation, state.health, state.demo]);
+      if (visibleState !== lastView) {
+        renderHome(state);
+        lastView = visibleState;
+      }
+    }
+    initialized = true;
+    return state.health === 'archive' ? 60_000 : state.liveMatch || state.health === 'connecting' ? 20_000 : 45_000;
+  }
+
+  async function tick() {
+    let delay = 60_000;
+    try {
+      delay = applyState(await request(path));
+    } catch {
+      updateMatchNav({ health: 'degraded', liveMatch: currentMatch }, t('scoreboardError'));
+      if (!initialized) main.innerHTML = `<div class="empty"><h1>${t('dataError')}</h1><p>${t('reloadHelp')}</p><a href="" class="button">${t('reload')}</a></div>`;
+    }
+    if (!demo) setTimeout(tick, delay);
+  }
+
+  if (boot) {
+    const delay = applyState(boot.state, boot.archive);
+    if (!demo) setTimeout(tick, delay);
+  } else {
+    void tick();
+  }
+}
+
+loadStatus();

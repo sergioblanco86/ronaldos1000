@@ -1,0 +1,288 @@
+.home-view {
+  --stadium-fg: #f9faef;
+  --stadium-muted: #c1d0be;
+  --stadium-accent: #d9f955;
+  --stadium-rule: #d7e8d048;
+  --stadium-ground: #0b1610;
+  --stadium-header: #0b1610;
+}
+.home-view .site-header {
+  position: absolute; z-index: 2; inset: 0 0 auto;
+  --header-rule: var(--stadium-rule);
+  color: var(--stadium-fg);
+  background: linear-gradient(180deg, var(--stadium-header), transparent);
+}
+.home-view .wordmark span, .home-view nav a { color: var(--stadium-muted); }
+.home-view nav a[aria-current] { color: var(--stadium-fg); }
+.home-view .match-nav[data-tone='live'] { color: var(--stadium-accent); }
+.home-view .match-nav[data-tone='warn'] { color: var(--amber); }
+.home-view nav a::after { background: var(--stadium-accent); }
+.home-view main.wrap { width: 100%; }
+.home-view main > .empty { padding: 6rem var(--gutter) 2rem; }
+
+.stadium {
+  --art-x: 0px;
+  --art-y: 0px;
+  --type-y: 0px;
+  isolation: isolate;
+  position: relative;
+  min-height: 100vh;
+  min-height: 100svh;
+  display: grid;
+  grid-template-rows: 1fr auto;
+  overflow: clip;
+  color: var(--stadium-fg);
+  background: var(--stadium-ground);
+}
+.stadium-world, .stadium-shade {
+  position: absolute; z-index: -2; inset: 0; pointer-events: none;
+}
+.stadium-world { background: radial-gradient(ellipse at 74% 38%, #38543b 0%, #15271b 41%, #0b1610 76%); }
+.stadium-world canvas, .world-fallback {
+  position: absolute; inset: 0; width: 100%; height: 100%; display: block;
+}
+.world-fallback {
+  background:
+    repeating-radial-gradient(ellipse at 83% 69%, transparent 0 44px, #e4ffc220 45px 46px, transparent 47px 74px),
+    linear-gradient(116deg, transparent 0 60%, #c5ff7160 60.2%, transparent 60.4% 100%);
+  mask-image: linear-gradient(90deg, transparent 10%, black 65%);
+}
+.stadium[data-webgl='ready'] .world-fallback { display: none; }
+.stadium-athlete {
+  position: absolute; z-index: -1; pointer-events: none;
+  inset: 8% clamp(2%, 5vw, 10%) -16% auto;
+  width: min(60vw, 760px);
+  display: grid; justify-items: end;
+  transform: translate3d(var(--art-x), var(--art-y), 0);
+}
+.stadium-athlete img {
+  width: 100%; height: 100%; min-height: 0;
+  object-fit: contain; object-position: right top;
+  mask-image: linear-gradient(#000 64%, #000c 80%, transparent 100%);
+}
+.stadium-shade {
+  z-index: -1;
+  background:
+    linear-gradient(90deg, #0b1610 1%, #0b1610d9 21%, #0b16105c 47%, transparent 71%),
+    linear-gradient(0deg, #09140ef7, #09140e00 39%);
+}
+.stadium-content {
+  position: relative; display: grid; align-items: center;
+  grid-template-columns: minmax(0, 1fr);
+  padding-block: max(110px, 13vh) 30px;
+}
+.stadium-copy { transform: translateY(var(--type-y)); width: max-content; max-width: 100%; }
+.stadium-copy h1 { font-size: clamp(2.65rem, 5.25vw, 5.45rem); line-height: .95; text-wrap: balance; }
+.stadium-name { margin-top: .75rem; font-size: clamp(.99rem, 1.54vw, 1.32rem); color: var(--stadium-muted); }
+.stadium-tally {
+  display: flex; align-items: baseline; gap: clamp(9px, 2vw, 32px); white-space: nowrap;
+  margin: clamp(14px, 3.4vh, 32px) 0 clamp(13px, 2.5vh, 26px) -.035em;
+}
+.stadium-tally strong {
+  font: 800 clamp(8rem, 19.4vw, 19.5rem)/.76 var(--display);
+  letter-spacing: -.045em; color: var(--stadium-accent); font-variant-numeric: tabular-nums;
+}
+.stadium-tally > span:not(.sr-only) {
+  font: 700 clamp(2.4rem, 5.6vw, 6.1rem)/.95 var(--display); letter-spacing: -.04em;
+}
+.stadium.milestone .stadium-tally strong { font-size: clamp(5.4rem, 14.6vw, 14rem); }
+.stadium-meter { width: min(100%, 450px); }
+.stadium-meter .meter-foot { margin-top: 10px; }
+.stadium-meter .meter-foot span { color: var(--stadium-muted); }
+.stadium-meter .meter-foot strong { font-size: 1.03rem; }
+.stadium-meter progress { height: 4px; }
+.stadium-footer {
+  position: relative; display: flex; align-items: stretch; justify-content: space-between;
+  gap: 15px; border-top: 1px solid var(--stadium-rule);
+  padding-block: 14px 18px;
+}
+.stadium-goal-link, .stadium-scroll {
+  display: flex; align-items: center; gap: .72rem;
+  min-height: 43px; text-decoration: none;
+}
+.stadium-goal-link .label { color: var(--stadium-muted); }
+.stadium-goal-link strong { font-size: .94rem; font-weight: 650; }
+.stadium-goal-meta { display: flex; align-items: baseline; gap: .28em; min-width: 0; white-space: nowrap; }
+.goal-opponent { min-width: 0; }
+.stadium-goal-link:hover strong, .stadium-scroll:hover span:first-child { text-decoration: underline; }
+.stadium-scroll { font-size: .87rem; font-weight: 650; }
+.arrow-icon, .down-icon { position: relative; width: 17px; height: 17px; flex: 0 0 17px; color: var(--stadium-accent); }
+.arrow-icon::before, .down-icon::before {
+  position: absolute; content: ''; left: 1px; top: 8px; width: 13px; height: 1px; background: currentColor;
+}
+.arrow-icon::after, .down-icon::after {
+  position: absolute; content: ''; right: 2px; top: 5px; width: 7px; height: 7px;
+  border-top: 1px solid currentColor; border-right: 1px solid currentColor; transform: rotate(45deg);
+}
+.down-icon { transform: rotate(90deg); }
+.stadium :focus-visible { outline-color: var(--stadium-accent); }
+
+.stadium-match-slot:empty { display: none; }
+.stadium.has-live .stadium-content { grid-template-columns: minmax(0, 1fr) minmax(290px, 355px); gap: 32px; }
+.stadium.has-live .stadium-match-slot { align-self: end; justify-self: end; width: 100%; }
+.stadium.has-live .stadium-tally strong { font-size: clamp(7rem, 17vw, 17.5rem); }
+.stadium-match {
+  border: 1px solid #bfd2bd59; border-radius: 8px;
+  background: #08160eec; color: #f9faef; padding: 13px 15px;
+}
+.stadium-match-status, .stadium-match-actions { display: flex; align-items: baseline; justify-content: space-between; gap: .45rem 1rem; flex-wrap: wrap; }
+.match-live-label {
+  color: #d9f955; display: inline-flex; align-items: center; gap: 7px;
+  font-family: var(--mono); font-size: .69rem; letter-spacing: .02em; text-transform: uppercase;
+}
+.match-live-label::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+.match-live-label[data-tone='warn'] { color: var(--amber); }
+.stadium-match-status > .mono { font-size: .85rem; }
+.stadium-teams {
+  display: grid; grid-template-columns: minmax(0,1fr) auto minmax(0,1fr);
+  gap: 7px; align-items: center; text-align: center; padding-top: 8px; font-size: .875rem; font-weight: 650;
+}
+.stadium-teams strong { font: 800 2.6rem/1 var(--display); font-variant-numeric: tabular-nums; }
+.stadium-event { margin-top: 9px; color: #d9f955; font-size: .82rem; }
+.stadium-event.in-review { color: var(--amber); }
+.stadium-match-actions { justify-content: flex-start; border-top: 1px solid #bdd8b335; margin-top: 8px; }
+.stadium-match-actions a {
+  display: inline-flex; align-items: center; min-height: 42px;
+  font-size: .78rem; font-weight: 700; text-underline-offset: 4px;
+}
+
+.home-content {
+  --section-offset: clamp(18px, 4vh, 40px);
+  padding-top: clamp(2rem, 5vw, 4rem);
+}
+.home-content section[data-anchor] { scroll-margin-top: var(--section-offset); }
+.match-section .section-heading { margin-bottom: 18px; }
+.home-match-grid { display: grid; grid-template-columns: minmax(0, 1.22fr) minmax(0, 1fr); gap: clamp(14px, 2vw, 28px); align-items: start; }
+.upcoming-section { margin-top: clamp(38px, 6vw, 72px); }
+.upcoming-heading { margin-bottom: 18px; }
+.upcoming-heading p { font-size: .8rem; }
+.fixture-grid {
+  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: clamp(12px, 2vw, 24px); margin: 0; padding: 0; list-style: none;
+}
+.fixture-card {
+  position: relative; isolation: isolate; overflow: hidden;
+  display: flex; flex-direction: column;
+  padding: clamp(16px, 2.8vw, 32px); border: 1px solid var(--line); border-radius: 9px; background: var(--white);
+}
+.fixture-card:first-child { background: #13271b; color: var(--white); border-color: #13271b; }
+.fixture-card:first-child::before {
+  position: absolute; z-index: -1; inset: 18px -22px auto auto; inline-size: 25%; block-size: 92px;
+  border: 1px solid #a8c99b3d; border-radius: 1px;
+  background: radial-gradient(circle at 100% 50%, transparent 29px, #a8c99b3d 30px 31px, transparent 32px);
+  content: '';
+}
+.fixture-card .label, .fixture-time { color: var(--quiet); }
+.fixture-card:first-child :is(.label, .fixture-time, .fixture-source) { color: #d0dec9; }
+.fixture-time { display: block; margin-top: 6px; font-size: .82rem; }
+.fixture-card h3 {
+  margin: 12px 0 18px; font: 750 clamp(1.85rem, 3.65vw, 3.2rem)/1.02 var(--display);
+  overflow-wrap: anywhere;
+}
+.fixture-card h3 span { font-size: .72em; font-weight: 700; }
+.fixture-footer {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 5px 14px;
+  margin-top: auto; padding-top: 12px; border-top: 1px solid var(--line);
+}
+.fixture-card:first-child .fixture-footer { border-color: #a8c99b40; }
+.fixture-status {
+  display: inline-flex; align-items: center; gap: 8px;
+  padding: .34rem .58rem; border-radius: 5px; color: #573d12; background: #f8e8bf;
+  font-size: .83rem; font-weight: 700; line-height: 1.4;
+}
+.fixture-status.is-listed { color: #19452c; background: #d7edcc; }
+.fixture-status-icon {
+  position: relative; display: inline-block; width: 14px; height: 14px; flex: 0 0 14px;
+  border: 1.5px solid currentColor; border-radius: 50%;
+}
+.fixture-status-icon::after {
+  position: absolute; inset: 2px auto auto 5px; width: 4px; height: 5px;
+  border: solid currentColor; border-width: 0 0 1.5px 1.5px; content: '';
+}
+.is-listed .fixture-status-icon::after { inset: 2px auto auto 3px; width: 4px; height: 6px; transform: rotate(-45deg); }
+.fixture-source { display: inline-flex; align-items: center; min-height: 44px; color: var(--quiet); font-size: .78rem; text-underline-offset: 3px; }
+.fixture-empty { padding: 16px; border: 1px solid var(--line); border-radius: 8px; }
+.home-match-widget { margin-top: 15px; }
+.home-match-widget summary { width: fit-content; padding: 8px 2px; cursor: pointer; font-size: .88rem; color: var(--quiet); font-weight: 700; }
+.home-match-widget .result-widget { margin-top: 12px; }
+.home-content .home-archive {
+  margin-top: clamp(44px, 7vw, 86px);
+  min-block-size: calc(100svh - var(--section-offset));
+}
+.home-goal-list .latest { margin-top: 15px; }
+
+@media (max-width: 900px) {
+  .stadium.has-live .stadium-content { grid-template-columns: minmax(0,1fr) minmax(245px, 290px); gap: 16px; }
+  .home-match-grid { grid-template-columns: minmax(0, 1fr); gap: 20px; }
+}
+@media (max-width: 690px) {
+  .stadium-content { align-items: end; padding-block: clamp(215px, 41svh, 355px) 24px; }
+  .stadium-athlete { inset: 7% -13% -5% auto; width: min(118vw, 600px); }
+  .stadium-athlete img { object-position: 60% top; }
+  .stadium-shade {
+    background: linear-gradient(0deg, #08150efc 0%, #0a1711d9 31%, #0a17115c 57%, #0b161000 81%),
+      linear-gradient(90deg, #0b161045, transparent 54%);
+  }
+  .stadium-copy h1 { font-size: clamp(2.65rem, 11vw, 4.25rem); }
+  .stadium-name { margin-top: 4px; }
+  .stadium-tally { margin-block: 19px 18px; }
+  .stadium-tally strong { font-size: clamp(5.8rem, 29vw, 12rem); }
+  .stadium-tally > span:not(.sr-only) { font-size: clamp(2.1rem, 11vw, 4.1rem); }
+  .stadium-meter .meter-foot strong { font-size: .94rem; }
+  .stadium.milestone .stadium-tally strong { font-size: clamp(4.45rem, 22.3vw, 7.35rem); }
+  .stadium-footer { display: grid; grid-template-columns: minmax(0, 1fr) max-content; gap: .75rem; padding-block: 3px 8px; }
+  .stadium-latest { min-width: 0; }
+  .stadium-goal-link {
+    display: grid; grid-template-columns: minmax(0, max-content) auto; align-content: center;
+    justify-content: start; min-height: 50px; gap: .15rem .35rem;
+  }
+  .stadium-goal-link .label { grid-column: 1 / -1; font-size: .64rem; }
+  .stadium-goal-link strong { font-size: .8rem; }
+  .stadium-goal-meta .goal-opponent { overflow: hidden; text-overflow: ellipsis; }
+  .stadium-scroll { gap: .35rem; min-height: 50px; font-size: .8rem; white-space: nowrap; }
+  .stadium.has-live .stadium-content {
+    grid-template-columns: minmax(0,1fr); gap: 15px;
+    padding-block: clamp(133px, 25svh, 185px) 12px;
+    align-content: end;
+  }
+  .stadium.has-live .stadium-tally strong { font-size: clamp(5rem, 25vw, 8.6rem); }
+  .stadium.has-live .stadium-tally { margin-block: 14px 10px; }
+  .stadium.has-live .stadium-copy h1 { font-size: clamp(2.2rem, 9vw, 3.1rem); }
+  .stadium.has-live .stadium-match-slot { justify-self: stretch; }
+  .stadium-match { padding: 10px 12px 5px; }
+  .stadium-teams { padding-top: 4px; font-size: .82rem; }
+  .stadium-teams strong { font-size: 2.32rem; }
+  .stadium-event { margin-top: 5px; }
+  .stadium-match-actions { margin-top: 5px; }
+  .home-content .home-archive { margin-top: 42px; }
+}
+@media (max-width: 700px) {
+  .upcoming-heading { align-items: flex-start; flex-direction: column; gap: 4px; }
+  .fixture-grid { grid-template-columns: minmax(0, 1fr); }
+  .fixture-footer { padding-top: 8px; }
+  .home-view .header-navigation { color: var(--stadium-fg); background: var(--stadium-ground); }
+  .home-view .header-navigation nav a[aria-current] { background: #203323; }
+  .home-view .header-navigation nav a::after { background: transparent; }
+}
+
+@media (max-width: 600px) {
+  .home-view .site-header { border-bottom-color: transparent; }
+  .home-view .language-caption { color: var(--stadium-muted); }
+  .home-view .mobile-language-options a { color: var(--stadium-muted); }
+  .home-view .mobile-language-options a[aria-current] { color: var(--stadium-accent); background: #203323; }
+  .home-view .wordmark span { color: var(--stadium-accent); }
+  .stadium-footer {
+    gap: .5rem; align-items: center;
+    padding: 5px 10px; margin-block-end: max(12px, env(safe-area-inset-bottom));
+    border: 1px solid var(--stadium-rule); border-radius: 12px; background: #102017;
+  }
+  .stadium-scroll {
+    padding-inline-start: .65rem; border-inline-start: 1px solid var(--stadium-rule);
+    color: var(--stadium-fg);
+  }
+  .stadium-scroll .down-icon { margin-inline-start: .2rem; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .stadium-copy, .stadium-athlete { transform: none; }
+}
