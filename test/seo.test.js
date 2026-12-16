@@ -61,3 +61,23 @@ test('la migración conserva la ficha y el idioma, y fuerza el dominio HTTPS pri
   assert.equal(canonicalRedirect(new URL('https://cr7.cuadriva.workers.dev//otro.example')).origin, origin);
   assert.equal(canonicalRedirect(new URL('http://localhost:3000/')), null);
 });
+
+test('el doblete ante Al Fayha muestra dos remates y clips individuales', async () => {
+  const expected = [
+    [990, '66′', 'Cabeza', '3–1', '/ja-so-faltam-10-'],
+    [991, '82′', 'Izquierda', '4–2', '/cristiano-ronaldo-bisa-'],
+  ];
+  for (const [number, minute, tag, score, videoPath] of expected) {
+    const response = await request(`/api/goals/${number}`);
+    assert.equal(response.status, 200);
+    const goal = await response.json();
+    assert.equal(goal.minute, minute);
+    assert.deepEqual(goal.tags, [tag]);
+    assert.equal(goal.score, score);
+    assert.equal(goal.result, '4–2');
+    assert.equal(goal.video.singleGoal, true);
+    assert.ok(new URL(goal.video.url).pathname.includes(videoPath));
+    assert.ok(goal.translations.en.description);
+    assert.ok(goal.translations.pt.description);
+  }
+});

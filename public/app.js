@@ -428,7 +428,7 @@ function videoBlock(video, number, alternate) {
   return `<div class="goal-video">${canEmbed ? `<button type="button" class="video-play" data-video="${escape(video.youtubeId)}" data-video-start="${start}" data-video-end="${end ?? ''}" aria-label="${title}">
     <span class="play-icon" aria-hidden="true"></span><span><strong>${title}</strong><span>${escape(labelName(video.label, lang))}</span></span>
     </button>` : `<div class="video-link-box"><span class="play-icon" aria-hidden="true"></span><div>${direct}<span>${escape(labelName(video.label, lang))}</span></div></div>`}
-    ${end === null ? `<p class="video-note muted">${t('videoMayIncludeOtherGoals')}</p>` : ''}
+    ${end === null && !video.singleGoal ? `<p class="video-note muted">${t('videoMayIncludeOtherGoals')}</p>` : ''}
     <div class="video-sources">${canEmbed ? direct : ''}
       ${linkTo(alternate?.url, t('alternateVideo'), 'video-source')}</div></div>`;
 }

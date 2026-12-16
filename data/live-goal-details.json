@@ -1,0 +1,60 @@
+[
+  {
+    "fixtureId": 1603109,
+    "date": "2026-12-16",
+    "team": "Al Nassr",
+    "opponent": "Al Fayha",
+    "minute": "66′",
+    "details": {
+      "score": "3–1",
+      "tags": ["Cabeza"],
+      "description": "Cristiano cabeceó un centro de Nawaf Boushal desde la derecha. El árbitro anuló el gol por fuera de juego y lo validó tras la revisión del VAR.",
+      "detailSource": "https://www.abola.pt/noticias/ja-so-faltam-10-cristiano-ronaldo-volta-a-marcar-pelo-al-nassr-video-2026121617363397011",
+      "video": {
+        "label": "A Bola",
+        "url": "https://www.abola.pt/noticias/ja-so-faltam-10-cristiano-ronaldo-volta-a-marcar-pelo-al-nassr-video-2026121617363397011",
+        "singleGoal": true
+      },
+      "alternateVideo": {
+        "url": "https://www.reddit.com/r/soccer/comments/1ymfarj/al_fayha_13_al_nassr_cristiano_ronaldo_66/"
+      },
+      "translations": {
+        "en": {
+          "description": "Cristiano headed in Nawaf Boushal’s cross from the right. The referee initially ruled the goal out for offside, then awarded it after a VAR review."
+        },
+        "pt": {
+          "description": "Cristiano cabeceou um cruzamento de Nawaf Boushal da direita. O árbitro anulou o golo por fora de jogo e validou-o após revisão do VAR."
+        }
+      }
+    }
+  },
+  {
+    "fixtureId": 1603109,
+    "date": "2026-12-16",
+    "team": "Al Nassr",
+    "opponent": "Al Fayha",
+    "minute": "82′",
+    "details": {
+      "score": "4–2",
+      "tags": ["Izquierda"],
+      "description": "Tras un córner de João Félix y un intento de cabezazo de Samú Costa, Cristiano aprovechó el balón suelto y definió de cerca con la izquierda.",
+      "detailSource": "https://www.abola.pt/futebol/jogo/al-fayha-al-nassr-11284071/liveblog",
+      "video": {
+        "label": "A Bola",
+        "url": "https://www.abola.pt/noticias/cristiano-ronaldo-bisa-pelo-al-nassr-e-ja-la-vao-991-golos-video-2026121617504661839",
+        "singleGoal": true
+      },
+      "alternateVideo": {
+        "url": "https://www.reddit.com/r/soccer/comments/1ymfnpg/al_fayha_2_4_al_nassr_cristiano_ronaldo_82/"
+      },
+      "translations": {
+        "en": {
+          "description": "After João Félix’s corner and Samú Costa’s attempted header, Cristiano pounced on the loose ball and finished from close range with his left foot."
+        },
+        "pt": {
+          "description": "Após um canto de João Félix e uma tentativa de cabeceamento de Samú Costa, Cristiano aproveitou a bola solta e finalizou de perto com o pé esquerdo."
+        }
+      }
+    }
+  }
+]

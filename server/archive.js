@@ -2,6 +2,7 @@ import { labelName, locales, teamName } from '../public/i18n.js';
 import archive from '../data/goals.json' with { type: 'json' };
 import details from '../data/goal-details.json' with { type: 'json' };
 import enrichment from '../data/goal-enrichment.json' with { type: 'json' };
+import liveDetails from '../data/live-goal-details.json' with { type: 'json' };
 import lastKnownMatch from '../data/last-match.json' with { type: 'json' };
 import verifiedGoal from '../data/verified-goal.json' with { type: 'json' };
 
@@ -92,10 +93,13 @@ export function mergeGoals(providerGoals) {
   const additions = providerGoals.filter((goal) => goal.date >= baseline.date &&
     (!fromVerifiedMatch(goal) || (confirmedByProvider && goal !== confirmedByProvider)));
 
-  return [...archiveGoals, baseline, ...additions.map((goal, index) => ({
-    ...goal,
-    number: baseline.number + index + 1,
-  }))];
+  return [...archiveGoals, baseline, ...additions.map((goal, index) => {
+    const editorial = liveDetails.find((entry) => entry.date === goal.date && entry.minute === goal.minute &&
+      (entry.fixtureId === goal.fixtureId || normalize(entry.team) === normalize(goal.team) &&
+        /^al (fayha|feiha)( fc)?$/.test(normalize(goal.opponent)) &&
+        normalize(entry.opponent) === 'al fayha'));
+    return { ...goal, ...editorial?.details, number: baseline.number + index + 1 };
+  })];
 }
 
 export function queryGoals(goals, query) {

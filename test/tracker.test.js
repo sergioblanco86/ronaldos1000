@@ -303,3 +303,89 @@ test('consulta calendario y detalle, y conserva la última sincronización corre
     .map(({ searchParams }) => searchParams.get('date')),
     ['2026-12-13', '2026-12-14']);
 });
+
+test('descubre un partido nuevo con ESPN, conserva sus goles durante un retraso y reconcilia ambos proveedores', async () => {
+  const kickoff = '2027-01-01T16:30:00Z';
+  const start = Date.parse(kickoff);
+  const espnId = '401900840';
+  const apiId = 801;
+  const play = (minute, team, athlete, displayName) => ({
+    scoringPlay: true, type: { text: 'Goal' }, clock: { displayValue: String(minute) },
+    team: { id: team }, participants: [{ athlete: { id: athlete, displayName } }],
+  });
+  const first = play(28, '817', '22774', 'Cristiano Ronaldo');
+  const second = play(65, '817', '22774', 'Cristiano Ronaldo');
+  const awayGoal = play(79, '9823', '55', 'Al Hilal player');
+  const competitors = [
+    { id: '817', homeAway: 'home', team: { displayName: 'Al Nassr' }, score: '1' },
+    { id: '9823', homeAway: 'away', team: { displayName: 'Al Hilal' }, score: '0' },
+  ];
+  const competition = {
+    date: kickoff, competitors,
+    status: { displayClock: "30'", type: { name: 'STATUS_FIRST_HALF' } },
+  };
+  let plays = [first];
+  let restored = false;
+  let snapshot = { matches: [], calendarDay: '2026-12-30' };
+  const stored = { get: () => snapshot, save: (value) => { snapshot = value; } };
+  const provider = new ApiFootball('test-key', {
+    env: { API_FOOTBALL_TEAM_ID: teamId },
+    async fetcher(url, options) {
+      if (url.hostname === 'v3.football.api-sports.io') {
+        if (!restored) return Response.json({ errors: { rateLimit: 'Limit reached' } });
+        const fixture = rawMatch('FT', 2, 1, [goal(28), goal(65), goal(79, 55, 'Normal Goal', opponentId)], {
+          fixture: { id: apiId, date: kickoff, status: { short: 'FT', elapsed: 90 } },
+          teams: { home: { id: teamId, name: 'Al-Nassr' }, away: { id: opponentId, name: 'Al-Hilal FC' } },
+        });
+        return Response.json({ response: [fixture] });
+      }
+      assert.equal(options.headers, undefined);
+      if (url.searchParams.get('event') === espnId) {
+        return Response.json({
+          header: { id: espnId, competitions: [competition] }, keyEvents: plays,
+          rosters: [{ team: { id: '817' }, roster: [{ athlete: { id: '22774' }, starter: true }] }],
+        });
+      }
+      return Response.json({ events: [{ id: espnId, uid: 's:600~l:21231~e:' + espnId, competitions: [competition] }] });
+    },
+  });
+  const feed = new MatchFeed(stored, provider);
+  const current = (time) => summarizeMatches(snapshot.matches, time);
+  const numbers = (time) => mergeGoals(current(time).addedGoals).slice(989).map(({ number }) => number);
+
+  let clock = start + 30 * 60_000;
+  await feed.sync(clock);
+  assert.equal(current(clock).liveMatch.homeGoals, 1);
+  assert.equal(current(clock).liveMatch.ronaldoRole, 'starter');
+  assert.deepEqual(numbers(clock), [990]);
+
+  clock += 36 * 60_000;
+  competition.status = { displayClock: "66'", type: { name: 'STATUS_SECOND_HALF' } };
+  competitors[0].score = '2';
+  await feed.sync(clock);
+  assert.equal(current(clock).liveMatch.homeGoals, 2);
+  assert.deepEqual(numbers(clock), [990]);
+
+  clock += feed.liveDelay;
+  plays = [second, first];
+  await feed.sync(clock);
+  assert.deepEqual(current(clock).addedGoals.map(({ minute }) => minute), ['28′', '65′']);
+
+  clock += 35 * 60_000;
+  competitors[1].score = '1';
+  competition.status = { displayClock: "90'+4'", type: { name: 'STATUS_FULL_TIME' } };
+  plays = [awayGoal, second, first];
+  await feed.sync(clock);
+  assert.equal(current(clock).liveMatch, null);
+  assert.equal(current(clock).lastMatch.awayGoals, 1);
+  assert.deepEqual(numbers(clock), [990, 991]);
+  assert.ok(current(clock).addedGoals.every(({ provisional }) => !provisional));
+
+  restored = true;
+  clock += feed.scheduleDelay;
+  await new MatchFeed(stored, provider).sync(clock);
+  assert.equal(snapshot.matches.length, 1);
+  assert.equal(snapshot.matches[0].id, -Number(espnId));
+  assert.equal(snapshot.matches[0].apiId, apiId);
+  assert.deepEqual(numbers(clock), [990, 991]);
+});
