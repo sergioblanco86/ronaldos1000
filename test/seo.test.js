@@ -81,3 +81,29 @@ test('el doblete ante Al Fayha muestra dos remates y clips individuales', async 
     assert.ok(goal.translations.pt.description);
   }
 });
+
+test('la vista previa de portada usa el contador real y cambia la imagen con cada gol', async () => {
+  const fixture = { id: 99, date: '2026-12-17', kickoff: Date.parse('2026-12-17T16:00Z'),
+    status: 'FT', complete: true, goals: [{ date: '2026-12-17', team: 'Al Nassr', opponent: 'Otro equipo',
+      competition: 'Liga saudí', tags: [], minute: '45′', provisional: false }] };
+  function readMeta(root, key, attribute) {
+    return attr(elements(root, 'meta').find((element) => attr(element, attribute) === key), 'content');
+  }
+  for (const [matches, count, percent] of [[[], 991, '0,9'], [[fixture], 992, '0,8']]) {
+    const response = await serveSite(new URL('/', origin), 'GET', () => ({ matches }), template);
+    const root = parse(await response.text());
+    const title = `Cristiano Ronaldo: ${count} de 1.000 goles`;
+    const description = `Le falta el ${percent} %.`;
+    const image = origin + `/social/cr7-${count}-1000-es.png`;
+    assert.equal(readMeta(root, 'og:title', 'property'), title);
+    assert.equal(readMeta(root, 'twitter:title', 'name'), title);
+    assert.equal(readMeta(root, 'og:description', 'property'), description);
+    assert.equal(readMeta(root, 'twitter:description', 'name'), description);
+    assert.equal(readMeta(root, 'og:image', 'property'), image);
+    assert.equal(readMeta(root, 'twitter:image', 'name'), image);
+  }
+  const response = await request('/?lang=pt');
+  const root = parse(await response.text());
+  assert.equal(readMeta(root, 'og:description', 'property'), 'Falta 0,9%.');
+  assert.match(readMeta(root, 'og:image', 'property'), /-pt\.png$/);
+});

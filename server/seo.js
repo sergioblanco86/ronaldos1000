@@ -1,12 +1,13 @@
 import { goalCopy, locales, message } from '../public/i18n.js';
 import { goalFacts, pageMeta } from '../public/page-meta.js';
+import { socialProgress } from './social-progress.js';
 
 const siteName = 'CR7 / 1000';
 const origin = 'https://ronaldos1000.com';
 const primaryHost = new URL(origin).hostname;
 const previousHosts = new Set(['cr7.cuadriva.workers.dev', `www.${primaryHost}`]);
 const languages = Object.keys(locales);
-const socialImage = `${origin}/assets/social-card.jpg`;
+const defaultSocialImage = `${origin}/assets/social-card.jpg`;
 const escapeHtml = (value) => String(value ?? '').replace(/[&<>"']/g, (character) => ({
   '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
 }[character]));
@@ -49,29 +50,35 @@ function serialize(value) {
 export function seoHead(path, lang, context) {
   const { noindex, goal } = context;
   const { title, description, imageAlt } = pageMeta(path, lang, context);
+  const progress = path === '/' && context.progress ?
+    socialProgress(context.progress.count, context.progress.milestone, lang) : null;
+  const socialTitle = progress?.title ?? title;
+  const socialDescription = progress?.description ?? description;
+  const socialImage = progress ? origin + progress.path : defaultSocialImage;
+  const socialImageAlt = progress ? `${socialTitle} · ${socialDescription}` : imageAlt;
   const canonical = escapeHtml(pageUrl(path, lang, context));
   const ogLocale = (language) => locales[language].tag.replace('-', '_');
   const properties = {
     'og:type': 'website',
     'og:site_name': siteName,
-    'og:title': title,
-    'og:description': description,
+    'og:title': socialTitle,
+    'og:description': socialDescription,
     'og:url': pageUrl(path, lang, context),
     'og:locale': ogLocale(lang),
     'og:image': socialImage,
-    'og:image:type': 'image/jpeg',
+    'og:image:type': progress ? 'image/png' : 'image/jpeg',
     'og:image:width': 1200,
     'og:image:height': 630,
-    'og:image:alt': imageAlt,
+    'og:image:alt': socialImageAlt,
   };
   const names = {
     description,
     robots: noindex ? 'noindex,follow' : 'max-image-preview:large',
     'twitter:card': 'summary_large_image',
-    'twitter:title': title,
-    'twitter:description': description,
+    'twitter:title': socialTitle,
+    'twitter:description': socialDescription,
     'twitter:image': socialImage,
-    'twitter:image:alt': imageAlt,
+    'twitter:image:alt': socialImageAlt,
   };
   const alternates = noindex ? '' : [...languages, 'x-default'].map((language) =>
     `<link rel="alternate" hreflang="${language}" href="${escapeHtml(pageUrl(path, language === 'x-default' ? 'es' : language, context))}">`,

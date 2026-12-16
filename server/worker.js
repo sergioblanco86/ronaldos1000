@@ -1,7 +1,13 @@
 import { DurableObject } from 'cloudflare:workers';
+import { initWasm } from '@resvg/resvg-wasm';
+import socialWasm from '@resvg/resvg-wasm/index_bg.wasm';
+import socialFont from './fonts/barlow-condensed-bold.bin';
 import { ApiFootball, MatchFeed } from './football.js';
 import { canonicalRedirect } from './seo.js';
 import { isSiteRoute, serveSite } from './site.js';
+import { renderSocialImage } from './social-image.js';
+
+let socialRenderer;
 
 export class MatchTracker extends DurableObject {
   constructor(ctx, env) {
@@ -27,7 +33,7 @@ export class MatchTracker extends DurableObject {
     const now = Date.now();
     if (this.feed.provider && version && version !== this.deployedVersion) {
       this.deployedVersion = version;
-      if (this.feed.failures || this.feed.state(now).stale) await this.scheduleRefresh(now);
+      if (!this.feed.lastBackupCalendar || this.feed.failures || this.feed.state(now).stale) await this.scheduleRefresh(now);
       await this.ctx.storage.put('deployedVersion', version);
     }
     if (this.feed.provider && (this.nextRefresh === null || now - this.nextRefresh >= 30_000)) {
@@ -73,6 +79,13 @@ export default {
       const template = await env.ASSETS.fetch(new Request(new URL('/index.html', url)));
       if (!template.ok) throw new Error('No se encontró la plantilla de la web.');
       return template.text();
+    }, async (count, milestone, lang) => {
+      const background = await env.ASSETS.fetch(new Request(new URL('/assets/social-card.jpg', url)));
+      if (!background.ok) throw new Error('No se encontró la imagen para compartir.');
+      const bytes = new Uint8Array(await background.arrayBuffer());
+      socialRenderer ??= initWasm(socialWasm);
+      await socialRenderer;
+      return renderSocialImage(count, milestone, lang, bytes.toBase64(), socialFont);
     });
     return request.method === 'HEAD' ? new Response(null, response) : response;
   },

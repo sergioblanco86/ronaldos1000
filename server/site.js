@@ -4,6 +4,7 @@ import {
 import { finalStatuses, summarizeMatches } from './football.js';
 import { pendingMatch, upcomingFixtures } from './calendar.js';
 import { pageSummary, robots, seoHead, sitemap } from './seo.js';
+import { socialImageRoute } from './social-image.js';
 import { language, locales, message } from '../public/i18n.js';
 import matchObservations from '../data/match-observations.json' with { type: 'json' };
 
@@ -80,7 +81,7 @@ export const securityHeaders = {
 
 const pages = new Set(['/', '/historial', '/fuentes', '/partido']);
 const cleanPath = (path) => path.length > 1 ? path.replace(/\/$/, '') : path;
-export const isSiteRoute = (path) => pages.has(cleanPath(path)) || ['/robots.txt', '/sitemap.xml', '/api'].includes(path) || path.startsWith('/api/');
+export const isSiteRoute = (path) => pages.has(cleanPath(path)) || ['/robots.txt', '/sitemap.xml', '/api'].includes(path) || path.startsWith('/api/') || path.startsWith('/social/');
 
 const dataHeaders = { ...securityHeaders, 'Cache-Control': 'no-store' };
 const json = (body, status = 200) => Response.json(body, { status, headers: { ...dataHeaders, 'X-Robots-Tag': 'noindex' } });
@@ -101,11 +102,19 @@ function localizeTemplate(template, locale) {
     (_, path, hash = '') => `href="${path}?lang=${locale}${hash}"`);
 }
 
-export async function serveSite(url, method, getFeedState, getTemplate) {
+export async function serveSite(url, method, getFeedState, getTemplate, getSocialImage) {
   const path = cleanPath(url.pathname);
   if (!['GET', 'HEAD'].includes(method)) return new Response(null, {
     status: 405, headers: { ...dataHeaders, Allow: 'GET, HEAD' },
   });
+  if (path.startsWith('/social/')) {
+    const match = socialImageRoute.exec(path);
+    if (!match || !getSocialImage || Number(match[1]) < baseline.number || Number(match[2]) !== milestone) {
+      return new Response(null, { status: 404, headers: dataHeaders });
+    }
+    const headers = { ...securityHeaders, 'Content-Type': 'image/png', 'Cache-Control': 'public, max-age=31536000, immutable' };
+    return new Response(method === 'HEAD' ? null : await getSocialImage(Number(match[1]), milestone, match[3]), { headers });
+  }
   if (path === '/robots.txt') return new Response(robots(), { headers: crawlHeaders('text/plain') });
   const query = Object.fromEntries(url.searchParams);
   const locale = language(query.lang);
@@ -139,7 +148,10 @@ export async function serveSite(url, method, getFeedState, getTemplate) {
     initial.archive = { results: queryGoals(goals, { ...query, page: query.pagina }), selected: goal };
     page = goal || filtered ? 1 : initial.archive.results.page;
   }
-  const context = { goal, page, missing, noindex: missing || filtered || Boolean(goal?.provisional || initial.state.demo) };
+  const context = {
+    goal, page, missing, progress: initial.state.demo ? null : state,
+    noindex: missing || filtered || Boolean(goal?.provisional || initial.state.demo),
+  };
   const payload = JSON.stringify(missing ? { missing } : initial).replaceAll('<', '\\u003c');
   const html = localizeTemplate(await getTemplate(), locale)
     .replace('<!-- page-meta -->', () => seoHead(path, locale, context))
