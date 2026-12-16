@@ -1,0 +1,99 @@
+[
+  {
+    "id": 1603109,
+    "date": "2026-12-16",
+    "kickoff": 1797436800000,
+    "competition": "Liga saudí",
+    "status": "FT",
+    "home": "Al Fayha",
+    "away": "Al Nassr",
+    "homeGoals": 2,
+    "awayGoals": 4,
+    "homePenalties": null,
+    "awayPenalties": null,
+    "minute": null,
+    "source": "https://www.espn.com/soccer/match/_/gameId/401900852",
+    "watch": "https://www.spl.com.sa/en/news/where-to-watch",
+    "hasEvents": true,
+    "complete": true,
+    "usableLive": false,
+    "updatedAt": 1797443830944,
+    "ronaldoListed": true,
+    "ronaldoRole": "starter",
+    "ronaldoReview": false,
+    "goals": [
+      {
+        "date": "2026-12-16",
+        "team": "Al Nassr",
+        "opponent": "Al Fayha",
+        "competition": "Liga saudí",
+        "venue": "Al Majma'a Sport City Stadium",
+        "result": "4–2",
+        "minute": "66′",
+        "tags": [],
+        "description": "Gol de Cristiano Ronaldo con asistencia de Nawaf Boushal.",
+        "source": "https://www.espn.com/soccer/match/_/gameId/401900852",
+        "fixtureId": 1603109,
+        "provisional": false
+      },
+      {
+        "date": "2026-12-16",
+        "team": "Al Nassr",
+        "opponent": "Al Fayha",
+        "competition": "Liga saudí",
+        "venue": "Al Majma'a Sport City Stadium",
+        "result": "4–2",
+        "minute": "82′",
+        "tags": [],
+        "description": "Gol de Cristiano Ronaldo con asistencia de Samu Costa.",
+        "source": "https://www.espn.com/soccer/match/_/gameId/401900852",
+        "fixtureId": 1603109,
+        "provisional": false
+      }
+    ],
+    "events": [
+      {
+        "minute": "82′",
+        "player": "Cristiano Ronaldo",
+        "ronaldo": true,
+        "title": "Gol",
+        "pending": false
+      },
+      {
+        "minute": "73′",
+        "player": "Alfa Semedo",
+        "ronaldo": false,
+        "title": "Gol",
+        "pending": false
+      },
+      {
+        "minute": "66′",
+        "player": "Cristiano Ronaldo",
+        "ronaldo": true,
+        "title": "Gol",
+        "pending": false
+      },
+      {
+        "minute": "45+1′",
+        "player": "Lázaro",
+        "ronaldo": false,
+        "title": "Gol",
+        "pending": false
+      },
+      {
+        "minute": "35′",
+        "player": "Samú Costa",
+        "ronaldo": false,
+        "title": "Gol",
+        "pending": false
+      },
+      {
+        "minute": "8′",
+        "player": "Mohamed Simakan",
+        "ronaldo": false,
+        "title": "Gol",
+        "pending": false
+      }
+    ]
+  }
+]

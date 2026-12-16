@@ -1,13 +1,27 @@
 import {
   attribution, baseline, goalDetail, label, lastKnownMatch, mergeGoals, milestone, queryGoals,
 } from './archive.js';
-import { summarizeMatches } from './football.js';
+import { finalStatuses, summarizeMatches } from './football.js';
 import { pendingMatch, upcomingFixtures } from './calendar.js';
 import { pageSummary, robots, seoHead, sitemap } from './seo.js';
 import { language, locales, message } from '../public/i18n.js';
+import matchObservations from '../data/match-observations.json' with { type: 'json' };
 
 function dataForRequest({ matches, health, lastSync, stale }) {
   const now = Date.now();
+  const available = new Map(matches.map((match) => [match.id, match]));
+  for (const observed of matchObservations) {
+    const current = available.get(observed.id);
+    const currentFinal = finalStatuses.has(current?.status);
+    const observedFinal = finalStatuses.has(observed.status);
+    if (currentFinal && !observedFinal) continue;
+    if (currentFinal === observedFinal && current?.updatedAt >= observed.updatedAt) {
+      const sameScore = current.homeGoals === observed.homeGoals && current.awayGoals === observed.awayGoals;
+      if (current.complete || !observed.complete || !sameScore) continue;
+    }
+    available.set(observed.id, observed);
+  }
+  matches = [...available.values()];
   const eligibleMatches = matches.filter((match) => match.date > baseline.date ||
     (match.date === baseline.date && match.complete && ['FT', 'AET', 'PEN'].includes(match.status)));
   const { addedGoals, liveMatch, nextMatch, lastMatch } = summarizeMatches(eligibleMatches, now);

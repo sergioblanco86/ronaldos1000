@@ -84,6 +84,37 @@ test('guarda el marcador y la alineación aunque falle una consulta del calendar
   assert.equal(summarizeMatches(snapshot.matches, duringMatch).liveMatch.status, 'HT');
 });
 
+test('recupera goles y resultado final desde ESPN cuando el proveedor limita la consulta', async () => {
+  const kickoff = '2026-12-16T16:00Z';
+  const goal = (minute) => ({
+    scoringPlay: true, type: { text: 'Goal' }, clock: { displayValue: `${minute}'` },
+    team: { id: '817' }, participants: [{ athlete: { id: '22774', displayName: 'Cristiano Ronaldo' } }],
+  });
+  const summary = {
+    header: { id: '401900852', competitions: [{ date: kickoff,
+      status: { displayClock: '90+5', type: { name: 'STATUS_FULL_TIME' } },
+      competitors: [
+        { id: '21827', homeAway: 'home', team: { displayName: 'Al Fayha' }, score: '0' },
+        { id: '817', homeAway: 'away', team: { displayName: 'Al Nassr' }, score: '2' },
+      ],
+    }] },
+    keyEvents: [goal(66), goal(82)],
+  };
+  const provider = new ApiFootball('test-key', {
+    env: { API_FOOTBALL_TEAM_ID: 2939 },
+    async fetcher(url, options) {
+      if (new URL(url).hostname === 'v3.football.api-sports.io') return new Response(null, { status: 429 });
+      assert.equal(options.headers, undefined);
+      return Response.json(summary);
+    },
+  });
+  const [match] = await provider.details([1603109], Date.parse(kickoff) + 2 * 3_600_000);
+  assert.equal(match.status, 'FT');
+  assert.equal(match.complete, true);
+  assert.deepEqual(match.goals.map((goal) => goal.minute), ['66′', '82′']);
+  assert.ok(match.goals.every((goal) => !goal.provisional));
+});
+
 function rawMatch(status, home, away, events, changes = {}) {
   return {
     fixture: { id: 701, date: '2026-12-12T16:00:00+00:00', status: { short: status, elapsed: 66 }, venue: { name: 'Al-Awwal Park' } },

@@ -1,5 +1,6 @@
 import { archiveCut, baseline, label, normalize } from './archive.js';
 import schedule from '../data/upcoming-fixtures.json' with { type: 'json' };
+import { espnFixture } from './espn.js';
 
 export const liveStatuses = new Set(['1H', 'HT', '2H', 'ET', 'BT', 'P', 'LIVE', 'INT']);
 export const finalStatuses = new Set(['FT', 'AET', 'PEN']);
@@ -267,10 +268,35 @@ export class ApiFootball {
     await this.resolveTeam();
     const matches = [];
     for (const id of ids) {
-      const fixtures = await this.get('/fixtures', { id, timezone: 'Asia/Riyadh' });
-      const fixture = fixtures.find((row) => row.fixture?.id === id);
-      const team = fixture && this.eligibleTeam(fixture);
-      if (team) matches.push(toMatch(fixture, team, this.playerId, now));
+      let match;
+      let failure;
+      try {
+        const fixtures = await this.get('/fixtures', { id });
+        const fixture = fixtures.find((row) => row.fixture?.id === id);
+        const team = fixture && this.eligibleTeam(fixture);
+        if (team) match = toMatch(fixture, team, this.playerId, now);
+      } catch (error) {
+        failure = error;
+      }
+      const alternate = schedule.fixtures.find((entry) => entry.fixtureId === id && entry.espnId);
+      if (alternate && (!match || (!match.complete && match.status !== 'NS'))) {
+        try {
+          const response = await this.fetcher(`https://site.api.espn.com/apis/site/v2/sports/soccer/ksa.1/summary?event=${alternate.espnId}`,
+            { cache: 'no-store', signal: AbortSignal.timeout(8_000) });
+          const raw = response.ok && espnFixture(await response.json(), alternate, this.teamId, this.playerId);
+          if (raw && (!match || (raw.fixture.status.short !== 'NS' &&
+              (raw.fixture.status.elapsed >= (Number.parseInt(match.minute, 10) || 0) ||
+               raw.goals.home === match.homeGoals && raw.goals.away === match.awayGoals)))) {
+            match = toMatch(raw, this.teamId, this.playerId, now);
+            match.source = `https://www.espn.com/soccer/match/_/gameId/${alternate.espnId}`;
+            match.goals = match.goals.map((goal) => ({ ...goal, source: match.source }));
+          }
+        } catch (error) {
+          failure ??= error;
+        }
+      }
+      if (match) matches.push(match);
+      else if (failure) throw failure;
     }
     return matches;
   }
@@ -388,7 +414,9 @@ export class MatchFeed {
         matches.set(id, candidate);
       }
     }
-    const due = [...matches.values()].filter((match) => shouldFetch(match, now, this.liveDelay));
+    const due = [...matches.values()].filter((match) =>
+      !urgentIds.includes(match.id) && shouldFetch(match, now, this.liveDelay),
+    );
     const ids = due.sort((a, b) => a.updatedAt - b.updatedAt || a.kickoff - b.kickoff)
       .slice(0, refreshCalendar ? 3 : 5).map(({ id }) => id);
     if (ids.length) {

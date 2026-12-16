@@ -18,24 +18,46 @@ export class MatchTracker extends DurableObject {
       this.feed.failures = saved.get('failures') ?? 0;
       if (this.feed.failures) this.feed.failure = 'El proveedor no respondió correctamente.';
       this.deployedVersion = saved.get('deployedVersion');
-      if (key && (await ctx.storage.getAlarm()) === null) await ctx.storage.setAlarm(Date.now());
+      this.nextRefresh = await ctx.storage.getAlarm();
+      if (key && this.nextRefresh === null) await this.scheduleRefresh(Date.now());
     });
   }
 
   async read(version) {
+    const now = Date.now();
     if (this.feed.provider && version && version !== this.deployedVersion) {
       this.deployedVersion = version;
-      if (this.feed.failures) await this.ctx.storage.setAlarm(Date.now());
+      if (this.feed.failures || this.feed.state(now).stale) await this.scheduleRefresh(now);
       await this.ctx.storage.put('deployedVersion', version);
     }
-    return this.feed.state();
+    if (this.feed.provider && (this.nextRefresh === null || now - this.nextRefresh >= 30_000)) {
+      this.ctx.waitUntil(this.refreshFeed());
+    }
+    return this.feed.state(now);
+  }
+
+  async scheduleRefresh(at) {
+    this.nextRefresh = at;
+    await this.ctx.storage.setAlarm(at);
+  }
+
+  refreshFeed() {
+    this.refreshing ??= this.updateFeed().finally(() => { this.refreshing = null; });
+    return this.refreshing;
+  }
+
+  async updateFeed() {
+    try {
+      await this.feed.refresh();
+      await this.ctx.storage.put('failures', this.feed.failures);
+    } finally {
+      await this.scheduleRefresh(Date.now() + this.feed.nextDelay());
+    }
   }
 
   async alarm() {
-    if (!this.feed.provider) return;
-    await this.feed.refresh();
-    await this.ctx.storage.put('failures', this.feed.failures);
-    await this.ctx.storage.setAlarm(Date.now() + this.feed.nextDelay());
+    if (!this.feed.provider || this.nextRefresh > Date.now()) return;
+    await this.refreshFeed();
   }
 }
 

@@ -44,7 +44,7 @@ test('publica el sitemap y excluye filtros, simulaciones y fichas inexistentes',
   const xml = await sitemap.text();
   assert.match(xml, /historial\?gol=1&amp;lang=en<\/loc>/);
   assert.match(xml, /historial\?gol=989&amp;lang=pt<\/loc>/);
-  assert.doesNotMatch(xml, /demo=|gol=990/);
+  assert.doesNotMatch(xml, /demo=|gol=1200/);
   assert.doesNotMatch(xml, /workers\.dev/);
   assert.equal(missing.status, 404);
   for (const response of [filtered, demo, missing]) {
