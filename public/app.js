@@ -696,6 +696,10 @@ function renderSources(state) {
     <h2>${t('liveSources')}</h2>
     <p>${t('providerRules', { api: linkTo('https://www.api-football.com/documentation-v3', 'API-Football', 'text-link') })}</p>
     <p>${escape(statusText(state)[1])}.${state.lastSync ? ` ${t('lastUpdate', { time: escape(formatTime(state.lastSync)) })}` : ''}</p>
+    <p>${t('backupSources', {
+      espn: linkTo('https://www.espn.com/soccer/scoreboard', 'ESPN', 'text-link'),
+      fotmob: linkTo('https://www.fotmob.com/leagues/10074/matches/super-cup', 'FotMob', 'text-link'),
+    })}</p>
     <h2>${t('upcomingMatches')}</h2>
     <p>${t('calendarRules')}</p>
     <h2>${t('videoSources')}</h2>

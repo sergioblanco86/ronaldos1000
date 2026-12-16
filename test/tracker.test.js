@@ -389,3 +389,65 @@ test('descubre un partido nuevo con ESPN, conserva sus goles durante un retraso 
   assert.equal(snapshot.matches[0].apiId, apiId);
   assert.deepEqual(numbers(clock), [990, 991]);
 });
+
+test('la Supercopa se actualiza desde FotMob cuando ESPN no cubre el partido', async () => {
+  const kickoff = '2026-12-20T16:00:00Z';
+  const matchId = '6456726';
+  const home = { id: 101918, name: 'Al Nassr FC', score: 0 };
+  const away = { id: 1523706, name: 'Al Kholood', score: 0 };
+  const pageUrl = '/matches/al-nassr-fc-vs-al-kholood/gv0d6tk6#' + matchId;
+  const status = { utcTime: kickoff, started: false, finished: false };
+  const general = { matchId, leagueId: 10074, matchTimeUTCDate: kickoff };
+  const lineup = { lineupType: 'lastStarting11', homeTeam: { starters: [{ id: 30893 }] } };
+  const events = [];
+  const header = { teams: [home, away], status };
+  const html = (pageProps) => new Response(
+    '<script id="__NEXT_DATA__" type="application/json">' + JSON.stringify({ props: { pageProps } }) + '</script>',
+  );
+  const provider = new ApiFootball('test-key', {
+    env: { API_FOOTBALL_TEAM_ID: teamId },
+    async fetcher(url) {
+      if (url.hostname === 'v3.football.api-sports.io') return new Response(null, { status: 429 });
+      if (url.hostname === 'site.api.espn.com') return Response.json({ events: [] });
+      if (url.pathname.startsWith('/leagues/')) {
+        return html({ fixtures: { allMatches: [{ id: matchId, status, home, away, pageUrl }] } });
+      }
+      return html({ general, header, content: { matchFacts: { events: { events } }, lineup } });
+    },
+  });
+  let snapshot = { matches: [], calendarDay: '2026-12-19' };
+  const stored = { get: () => snapshot, save: (state) => { snapshot = state; } };
+  const feed = new MatchFeed(stored, provider);
+  await feed.sync(Date.parse('2026-12-20T15:25:00Z'));
+  assert.equal(snapshot.matches[0].status, 'NS');
+  assert.equal(snapshot.matches[0].ronaldoListed, false);
+
+  status.started = true;
+  status.halfs = { firstHalfStarted: '16:00' };
+  lineup.lineupType = 'standard';
+  home.score = 1;
+  events.push({
+    type: 'Goal', time: 27, isHome: true, player: { id: 30893, name: 'Cristiano Ronaldo' },
+    shotmapEvent: { shotType: 'LeftFoot' },
+  });
+  await feed.sync(Date.parse('2026-12-20T16:28:00Z'));
+  assert.equal(snapshot.matches[0].status, '1H');
+  assert.equal(snapshot.matches[0].ronaldoRole, 'starter');
+  assert.deepEqual(snapshot.matches[0].goals[0].tags, ['Izquierda']);
+
+  status.finished = true;
+  status.reason = { short: 'PEN' };
+  away.score = 1;
+  events.push(
+    { type: 'Goal', time: 82, isHome: false, player: { id: 22, name: 'Rival' } },
+    { type: 'Goal', time: 120, isHome: true, player: { id: 30893 },
+      isPenaltyShootoutEvent: true, penShootoutScore: [5, 4] },
+  );
+  await feed.sync(Date.parse('2026-12-20T18:20:00Z'));
+  const match = snapshot.matches[0];
+  assert.equal(match.status, 'PEN');
+  assert.equal(match.complete, true);
+  assert.equal(match.homePenalties, 5);
+  assert.equal(match.goals.length, 1);
+  assert.equal(match.goals[0].provisional, false);
+});

@@ -63,7 +63,12 @@ const copy = {
   ronaldoBench: ['Cristiano suplente', 'Cristiano on the bench', 'Cristiano suplente'],
   calendarSource: ['Fuente del calendario', 'Schedule source', 'Fonte do calendário'],
   noUpcomingMatches: ['Por ahora no hay próximos partidos verificados.', 'There are no verified upcoming matches yet.', 'Ainda não há próximos jogos verificados.'],
-  calendarRules: ['El calendario combina partidos publicados por los organizadores con los datos de API-Football. Marcamos a Cristiano como convocado cuando aparece entre los titulares o suplentes de la planilla del partido.', 'The schedule combines fixtures published by organizers with API-Football data. Cristiano is marked as in the squad once he appears in the match’s starting XI or on the bench.', 'O calendário combina jogos publicados pelos organizadores com dados da API-Football. Cristiano é assinalado como convocado quando figura entre os titulares ou suplentes na ficha de jogo.'],
+  backupSources: [
+    'Si API-Football falla, consultamos {espn}. Para la Supercopa saudí también consultamos {fotmob}.',
+    'If API-Football fails, we check {espn}. We also check {fotmob} for the Saudi Super Cup.',
+    'Se a API-Football falhar, consultamos a {espn}. Para a Supertaça saudita também consultamos o {fotmob}.',
+  ],
+  calendarRules: ['El calendario combina los partidos publicados por los organizadores con los datos de los proveedores. Marcamos a Cristiano como convocado cuando aparece entre los titulares o suplentes de la planilla del partido.', 'The schedule combines fixtures published by organizers with data from our providers. Cristiano is marked as in the squad once he appears in the match’s starting XI or on the bench.', 'O calendário combina jogos publicados pelos organizadores com dados dos fornecedores. Cristiano é assinalado como convocado quando figura entre os titulares ou suplentes na ficha de jogo.'],
   possible: ['Posible gol de Cristiano Ronaldo', 'Possible Cristiano Ronaldo goal', 'Possível golo de Cristiano Ronaldo'],
   goalByNumber: ['Gol #{number} de Cristiano Ronaldo', 'Cristiano Ronaldo’s goal #{number}', 'Golo #{number} de Cristiano Ronaldo'],
   following: ['Siguiendo a Cristiano Ronaldo', 'Following Cristiano Ronaldo', 'A acompanhar Cristiano Ronaldo'],

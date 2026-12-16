@@ -1,6 +1,7 @@
 import { archiveCut, baseline, label, normalize } from './archive.js';
 import schedule from '../data/upcoming-fixtures.json' with { type: 'json' };
 import { espnCalendar, espnFixture, getEspn, sameProviderFixture } from './espn.js';
+import { fotmobCup, fotmobFixture, fotmobSource } from './fotmob.js';
 
 export const liveStatuses = new Set(['1H', 'HT', '2H', 'ET', 'BT', 'P', 'LIVE', 'INT']);
 export const finalStatuses = new Set(['FT', 'AET', 'PEN']);
@@ -30,7 +31,9 @@ const trackedKickoffs = schedule.fixtures.map(({ kickoff, fixtureId }) => ({ kic
 const publishedEspn = schedule.fixtures.filter(({ espnId }) => espnId).map((entry) => ({
   ...entry, kickoff: Date.parse(entry.kickoff), national: false,
 }));
-const espnSource = (id) => `https://www.espn.com/soccer/match/_/gameId/${id}`;
+const espnSource = (id) => id ? `https://www.espn.com/soccer/match/_/gameId/${id}` : undefined;
+const fromBackup = (match) => Boolean(match.source) &&
+  (match.source === espnSource(match.espnId) || match.source === fotmobSource(match.fotmobPath));
 const nearKickoff = (kickoff, now) => kickoff >= now - 4 * 3_600_000 && kickoff <= now + 40 * 60_000;
 
 function watchFor(competition) {
@@ -70,6 +73,7 @@ function normalizedEvent(event) {
     minute: eventMinute(event.time),
     elapsed: event.time?.elapsed ?? null,
     assist: event.assist?.name ?? null,
+    finish: event.finish ?? null,
   };
 }
 
@@ -155,7 +159,7 @@ export function toMatch(fixture, teamId, playerId, now) {
       date: day, team: label(teams[side].name), opponent: label(teams[otherSide].name),
       competition, venue: meta.venue?.name ?? null,
       result: finalScore.every(Number.isInteger) ? finalScore.join('–') : null,
-      minute: goal.minute, tags: goal.detail === 'penalty' ? ['Penal'] : [],
+      minute: goal.minute, tags: [...(goal.detail === 'penalty' ? ['Penal'] : []), ...(goal.finish ? [goal.finish] : [])],
       description: goal.assist ? `Gol de Cristiano Ronaldo con asistencia de ${goal.assist}.` : null,
       source: PROVIDER, fixtureId: meta.id, provisional: !finalStatuses.has(status),
     })),
@@ -274,7 +278,14 @@ export class ApiFootball {
     for (const { kickoff } of trackedKickoffs) {
       if (kickoff > now && kickoff <= now + 21 * DAY) days.add(riyadhDate(kickoff));
     }
-    return espnCalendar(this.fetcher, [...days]);
+    const calendars = [espnCalendar(this.fetcher, [...days])];
+    const cupWindow = schedule.fixtures.some(({ competition, kickoff }) =>
+      competition === 'Supercopa saudí' && Math.abs(Date.parse(kickoff) - now) <= 8 * DAY);
+    if (cupWindow) calendars.push(fotmobCup(this.fetcher));
+    const results = await Promise.allSettled(calendars);
+    const available = results.filter(({ status }) => status === 'fulfilled');
+    if (!available.length) throw results[0].reason;
+    return available.flatMap(({ value }) => value);
   }
 
   async details(ids, now, known = new Map()) {
@@ -300,7 +311,7 @@ export class ApiFootball {
         publishedEspn.find((row) => row.fixtureId === id);
       const reference = previous?.updatedAt ? previous : null;
       const needBackup = !primary || (primary.status === 'NS' && primary.kickoff <= now) ||
-        (liveStatuses.has(primary.status) && (entry || !primary.complete || sameProgress(primary, previous))) ||
+        (liveStatuses.has(primary.status) && (entry || previous?.fotmobPath || !primary.complete || sameProgress(primary, previous))) ||
         (finalStatuses.has(primary.status) && !primary.complete) ||
         progress(primary) < progress(previous) ||
         (primary.status === 'NS' && !primary.ronaldoListed && nearKickoff(primary.kickoff, now));
@@ -328,6 +339,22 @@ export class ApiFootball {
           error ??= failure;
         }
       }
+      if (needBackup && previous?.fotmobPath && (!alternate ||
+          (!alternate.complete && alternate.kickoff <= now) || !alternate.ronaldoListed && alternate.status === 'NS')) {
+        try {
+          const team = this.teamId ?? 2939;
+          const raw = await fotmobFixture(this.fetcher, previous, team, this.playerId);
+          if (raw) {
+            const cup = toMatch(raw, team, this.playerId, now);
+            cup.source = fotmobSource(previous.fotmobPath);
+            cup.goals = cup.goals.map((goal) => ({ ...goal, source: cup.source }));
+            if (preferAlternate(cup, alternate) || !alternate.ronaldoListed && cup.ronaldoListed &&
+                sameProgress(alternate, cup)) alternate = cup;
+          }
+        } catch (failure) {
+          error ??= failure;
+        }
+      }
       let match = primary;
       if (alternate && preferAlternate(alternate, primary)) match = alternate;
       if (reference && match && !inactiveStatuses.has(match.status) && progress(match) < progress(reference)) match = null;
@@ -348,7 +375,7 @@ export class ApiFootball {
       if (alternate?.ronaldoListed && !match.ronaldoListed) {
         match = { ...match, ronaldoListed: true, ronaldoRole: alternate.ronaldoRole };
       }
-      matches.push(linkMatch(match, id, apiId, entry));
+      matches.push(linkMatch(match, id, apiId, { ...previous, ...entry }));
     }
     if (!matches.length && error) throw error;
     return matches;
@@ -385,7 +412,9 @@ function preferAlternate(alternate, primary) {
 }
 
 function linkMatch(match, id, apiId, entry) {
-  return { ...match, id, apiId, espnId: entry?.espnId, espnNational: entry?.national ?? entry?.espnNational,
+  return { ...match, id, apiId, espnId: entry?.espnId ?? match.espnId,
+    espnNational: entry?.national ?? entry?.espnNational ?? match.espnNational,
+    fotmobId: entry?.fotmobId ?? match.fotmobId, fotmobPath: entry?.fotmobPath ?? match.fotmobPath,
     goals: match.goals.map((goal) => ({ ...goal, fixtureId: id })) };
 }
 
@@ -415,7 +444,7 @@ export class MatchFeed {
     this.timer = null;
     this.running = false;
     this.lastSchedule = this.snapshot.lastSchedule ?? 0;
-    this.lastEspnCalendar = this.snapshot.lastEspnCalendar ?? 0;
+    this.lastBackupCalendar = this.snapshot.lastBackupCalendar ?? 0;
   }
 
   start() {
@@ -468,19 +497,19 @@ export class MatchFeed {
     }).map(({ fixtureId }) => fixtureId);
     let error;
     let updated = false;
-    let usedEspn = false;
-    let lastEspnCalendar = this.lastEspnCalendar;
-    const checkEspn = this.provider.alternateCalendar &&
-      (!lastEspnCalendar || now - lastEspnCalendar >= Math.min(this.scheduleDelay, 30 * 60_000) ||
-        riyadhDate(now) !== riyadhDate(lastEspnCalendar) ||
-        trackedKickoffs.some(({ kickoff }) => nearKickoff(kickoff, now)) && now - lastEspnCalendar >= 5 * 60_000);
-    const secondary = checkEspn ? this.provider.alternateCalendar(now).catch(() => null) : null;
+    let usedBackup = false;
+    let lastBackupCalendar = this.lastBackupCalendar;
+    const checkBackup = this.provider.alternateCalendar &&
+      (!lastBackupCalendar || now - lastBackupCalendar >= Math.min(this.scheduleDelay, 30 * 60_000) ||
+        riyadhDate(now) !== riyadhDate(lastBackupCalendar) ||
+        trackedKickoffs.some(({ kickoff }) => nearKickoff(kickoff, now)) && now - lastBackupCalendar >= 5 * 60_000);
+    const secondary = checkBackup ? this.provider.alternateCalendar(now).catch(() => null) : null;
     if (urgentIds.length) {
       try {
         const details = await this.provider.details(urgentIds, now, matches);
         for (const match of details) matches.set(match.id, match);
         updated = details.length > 0;
-        usedEspn = updated && details.every((match) => match.source === espnSource(match.espnId));
+        usedBackup = updated && details.every(fromBackup);
       } catch (failure) {
         error = failure;
       }
@@ -521,22 +550,24 @@ export class MatchFeed {
     const entries = await secondary;
     if (entries) {
       updated = true;
-      lastEspnCalendar = now;
+      lastBackupCalendar = now;
       for (const entry of entries) {
         if (riyadhDate(entry.kickoff) < baseline.date || entry.kickoff > now + 60 * DAY) continue;
-        const linked = [...matches.values()].find((row) => row.espnId === entry.espnId);
+        const linked = [...matches.values()].find((row) => entry.espnId ?
+          row.espnId === entry.espnId : row.fotmobId === entry.fotmobId);
         const candidates = linked ? [linked] : [...matches.values()].filter((row) => sameProviderFixture(row, entry));
         if (candidates.length > 1) continue;
         const previous = candidates[0];
         const curated = publishedEspn.find((row) => row.espnId === entry.espnId);
-        const id = previous?.id ?? curated?.fixtureId ?? -Number(entry.espnId);
+        const id = previous?.id ?? curated?.fixtureId ??
+          (entry.espnId ? -Number(entry.espnId) : -1_000_000_000_000 - Number(entry.fotmobId));
         if (previous) {
           matches.set(id, linkMatch(previous, id, previous.apiId ?? (id > 0 ? id : null), entry));
         } else if (entry.status === 'NS' || liveStatuses.has(entry.status) || finalStatuses.has(entry.status)) {
           matches.set(id, linkMatch({
             id, kickoff: entry.kickoff, date: riyadhDate(entry.kickoff), home: entry.home, away: entry.away,
             status: entry.status, competition: label(entry.competition), goals: [], events: [], complete: false,
-            updatedAt: 0, source: espnSource(entry.espnId),
+            updatedAt: 0, source: espnSource(entry.espnId) ?? fotmobSource(entry.fotmobPath),
           }, id, curated?.fixtureId ?? null, entry));
         }
       }
@@ -555,20 +586,20 @@ export class MatchFeed {
         for (const match of details) matches.set(match.id, match);
         detailsUpdated = details.length > 0;
         updated ||= detailsUpdated;
-        usedEspn ||= details.length === ids.length && details.some((match) => match.source === espnSource(match.espnId));
-        if (details.length !== ids.length) throw new Error('API-Football omitió partidos solicitados.');
+        usedBackup ||= details.length === ids.length && details.some(fromBackup);
+        if (details.length !== ids.length) throw new Error('Los proveedores omitieron partidos solicitados.');
       } catch (failure) {
         error ??= failure;
       }
     }
     if (updated) {
-      const snapshot = { matches: [...matches.values()], lastSync: now, calendarDay, lastSchedule, lastEspnCalendar };
+      const snapshot = { matches: [...matches.values()], lastSync: now, calendarDay, lastSchedule, lastBackupCalendar };
       await this.store.save(snapshot);
       this.snapshot = snapshot;
       this.lastSchedule = lastSchedule;
-      this.lastEspnCalendar = lastEspnCalendar;
+      this.lastBackupCalendar = lastBackupCalendar;
     }
-    if (error && !usedEspn && !(entries && (detailsUpdated || !ids.length))) throw error;
+    if (error && !usedBackup && !(entries && (detailsUpdated || !ids.length))) throw error;
   }
 
   state(now = Date.now()) {
