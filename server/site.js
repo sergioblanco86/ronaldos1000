@@ -2,7 +2,7 @@ import {
   attribution, baseline, goalDetail, label, lastKnownMatch, mergeGoals, milestone, queryGoals,
 } from './archive.js';
 import { summarizeMatches } from './football.js';
-import { upcomingFixtures } from './calendar.js';
+import { pendingMatch, upcomingFixtures } from './calendar.js';
 import { pageSummary, robots, seoHead, sitemap } from './seo.js';
 import { language, locales, message } from '../public/i18n.js';
 
@@ -22,6 +22,7 @@ function dataForRequest({ matches, health, lastSync, stale }) {
       latestGoal: goalDetail(goals.at(-1)),
       recentGoals: goals.slice(-10).reverse().map(goalDetail),
       liveMatch,
+      pendingMatch: liveMatch ? null : pendingMatch(matches, now),
       observation: latestMatch.status === 'OBS' ? latestMatch : null,
       nextMatch,
       upcomingMatches: upcomingFixtures(matches, now),

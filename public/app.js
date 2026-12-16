@@ -180,8 +180,8 @@ function statusText(state) {
 
 function updateMatchNav(state, statusOverride) {
   const live = state.liveMatch && (state.demo || state.health === 'connected') && !state.stale;
-  const warning = state.liveMatch && !live;
-  const label = t(live ? 'liveNav' : state.liveMatch ? 'match' : 'lastMatch');
+  const warning = (state.liveMatch && !live) || state.pendingMatch;
+  const label = t(live ? 'liveNav' : state.liveMatch || state.pendingMatch ? 'match' : 'lastMatch');
   const status = statusOverride ?? (state.demo ? t('matchDemo') : warning ? t('delayed') : '');
   matchNav.dataset.tone = live ? 'live' : warning ? 'warn' : '';
   if (matchNavLabel.textContent !== label) matchNavLabel.textContent = label;
@@ -266,16 +266,18 @@ function startHome() {
 }
 
 function heroMatch(state) {
-  const match = state.liveMatch;
+  const match = state.liveMatch ?? state.pendingMatch;
   if (!match) return '';
-  const [tone, label] = state.demo ? ['live', t('liveDemo')] : statusText(state);
+  const [tone, label] = state.demo ? ['live', t('liveDemo')] :
+    state.liveMatch ? statusText(state) : ['warn', t('matchStatusPending')];
   const score = match.homeGoals == null || match.awayGoals == null ? 'vs' : `${match.homeGoals}–${match.awayGoals}`;
   const ronaldo = match.events?.find((event) => event.ronaldo && !event.pending && /^Gol(?! anulado)/.test(event.title));
   const event = match.ronaldoReview ? t('possibleVar') :
     ronaldo ? `${t('ronaldoGoal')} · ${ronaldo.minute ?? ''}` : '';
-  return `<aside class="stadium-match" aria-label="${t('inProgress')}" aria-live="polite">
+  return `<aside class="stadium-match" aria-label="${escape(label)}" aria-live="polite">
     <div class="stadium-match-status"><span class="match-live-label" data-tone="${tone}">${escape(label)}</span><span class="mono">${escape(match.minute)}</span></div>
     <div class="stadium-teams"><span>${escape(opponentName(match.home))}</span><strong>${escape(score)}</strong><span>${escape(opponentName(match.away))}</span></div>
+    ${match.ronaldoListed ? `<p class="stadium-event">${lineupLabel(match)}</p>` : ''}
     ${event ? `<p class="stadium-event ${match.ronaldoReview ? 'in-review' : ''}">${escape(event)}</p>` : ''}
     <div class="stadium-match-actions"><a href="#partido">${t('timeline')}</a>
       ${linkTo(match.watch, t('watch'))}
@@ -292,7 +294,7 @@ function renderHome(state) {
   const previousCount = tally.querySelector('strong')?.textContent;
   const liveSlot = stadium.querySelector('.stadium-match-slot');
   const previousScore = liveSlot.querySelector('.stadium-teams strong')?.textContent;
-  stadium.classList.toggle('has-live', Boolean(state.liveMatch));
+  stadium.classList.toggle('has-live', Boolean(state.liveMatch || state.pendingMatch));
   stadium.classList.toggle('milestone', state.count >= state.milestone);
   document.querySelector('#home-title').textContent = state.count >= state.milestone ? t('reached') : t('toward');
   updateSection(tally, `<strong>${numberFormat.format(state.count)}</strong>
@@ -321,12 +323,17 @@ function renderHome(state) {
   }
 }
 
+function lineupLabel({ ronaldoListed, ronaldoRole }) {
+  return t(ronaldoRole === 'starter' ? 'ronaldoStarter' : ronaldoRole === 'bench' ? 'ronaldoBench' :
+    ronaldoListed ? 'ronaldoListed' : 'lineupPending');
+}
+
 function scoreBox(match, state) {
   const isObservation = match.status === 'OBS';
   const isFinal = ['FT', 'AET', 'PEN'].includes(match.status);
   const active = !isObservation && !isFinal && match.status !== 'NS';
   const pill = state.demo ? t('live') : isObservation ? t('snapshot') : isFinal ? t('fullTime') :
-    active ? statusText(state)[1] : t('nextMatch');
+    active ? statusText(state)[1] : state.pendingMatch ? t('matchStatusPending') : t('nextMatch');
   const score = match.homeGoals == null || match.awayGoals == null ? 'vs' : `${match.homeGoals}–${match.awayGoals}`;
   const lastGoal = state.latestGoal;
   const matchesScorer = state.demo
@@ -344,6 +351,7 @@ function scoreBox(match, state) {
         <span class="mono">${escape(match.minute ?? (match.kickoff && match.status === 'NS' ? formatTime(match.kickoff) : ''))}</span></div>
         <span class="match-competition">${escape(labelName(match.competition, lang))}</span></div>
       <div class="teams"><strong>${escape(opponentName(match.home))}</strong><span class="match-numeral">${escape(score)}</span><strong>${escape(opponentName(match.away))}</strong></div>
+      ${match.ronaldoListed ? `<p class="match-note">${lineupLabel(match)}</p>` : ''}
       ${match.homePenalties != null && match.awayPenalties != null ? `<p class="shootout">${t('penalties')} ${match.homePenalties}–${match.awayPenalties}</p>` : ''}
       ${message ? `<div class="match-event ${match.ronaldoReview ? 'review' : ''}"><strong>${escape(message)}</strong><p>${subtext}</p></div>` : ''}
       ${isObservation ? `<p class="match-note">${t('inPlaySnapshot')}</p>` : ''}
@@ -362,8 +370,8 @@ function resultWidget(match) {
 }
 
 function renderMatchSection(state) {
-  const match = state.liveMatch ?? state.observation ?? state.lastMatch;
-  const title = state.liveMatch ? t('inProgress') : state.observation ? t('followMatch') : t('lastMatch');
+  const match = state.liveMatch ?? state.pendingMatch ?? state.observation ?? state.lastMatch;
+  const title = state.liveMatch ? t('inProgress') : state.pendingMatch || state.observation ? t('followMatch') : t('lastMatch');
   const entries = match.events?.length ? match.events.map((event) => `<li class="${event.pending ? 'event-review' : event.ronaldo ? 'event-ronaldo' : ''}">
     <span class="mono">${escape(event.minute ?? '—')}</span><strong>${escape(eventCopy(event.title, lang))}</strong><span class="muted">${escape(eventCopy(event.player, lang))}</span></li>`).join('') : '';
   const demoLink = state.demo === 'confirmado' ? ['revision', t('resetDemo')] : ['confirmado', t('confirmDemo')];
@@ -386,7 +394,8 @@ function renderMatchSection(state) {
 }
 
 function renderUpcoming(matches) {
-  const cards = matches.map(({ home, away, competition, kickoff, ronaldoListed, source }) => {
+  const cards = matches.map((match) => {
+    const { home, away, competition, kickoff, ronaldoListed, source } = match;
     const date = new Date(kickoff);
     return `<li class="fixture-card">
       <div class="fixture-main">
@@ -397,7 +406,7 @@ function renderUpcoming(matches) {
       <div class="fixture-footer">
         <span class="fixture-status${ronaldoListed ? ' is-listed' : ''}">
           <span class="fixture-status-icon" aria-hidden="true"></span>
-          ${t(ronaldoListed ? 'ronaldoListed' : 'lineupPending')}
+          ${lineupLabel(match)}
         </span>
         ${linkTo(source, t('calendarSource'), 'fixture-source')}
       </div>
@@ -710,7 +719,7 @@ function loadStatus() {
     if (view === '/historial' && !initialized) startHistory(state, archive);
     if (view === '/fuentes' && !initialized) renderSources(state);
     if (view === '/') {
-      const visibleState = JSON.stringify([state.count, state.latestGoal, state.liveMatch, state.upcomingMatches,
+      const visibleState = JSON.stringify([state.count, state.latestGoal, state.liveMatch, state.pendingMatch, state.upcomingMatches,
         state.lastMatch, state.observation, state.health, state.demo]);
       if (visibleState !== lastView) {
         renderHome(state);
@@ -718,7 +727,7 @@ function loadStatus() {
       }
     }
     initialized = true;
-    return state.health === 'archive' ? 60_000 : state.liveMatch || state.health === 'connecting' ? 20_000 : 45_000;
+    return state.health === 'archive' ? 60_000 : state.liveMatch || state.pendingMatch || state.health === 'connecting' ? 20_000 : 45_000;
   }
 
   async function tick() {

@@ -1,4 +1,5 @@
 import { archiveCut, baseline, label, normalize } from './archive.js';
+import schedule from '../data/upcoming-fixtures.json' with { type: 'json' };
 
 export const liveStatuses = new Set(['1H', 'HT', '2H', 'ET', 'BT', 'P', 'LIVE', 'INT']);
 export const finalStatuses = new Set(['FT', 'AET', 'PEN']);
@@ -24,6 +25,8 @@ const API = 'https://v3.football.api-sports.io';
 const PROVIDER = 'https://www.api-football.com/';
 const SAUDI_TV = 'https://www.spl.com.sa/en/news/where-to-watch';
 const ASIA_TV = 'https://www.the-afc.com/en/club/afc_champions_league/where_to_watch.html';
+const trackedKickoffs = schedule.fixtures.map(({ kickoff, fixtureId }) => ({ kickoff: Date.parse(kickoff), fixtureId }));
+const nearKickoff = (kickoff, now) => kickoff >= now - 4 * 3_600_000 && kickoff <= now + 40 * 60_000;
 
 function watchFor(competition) {
   const name = normalize(competition);
@@ -129,8 +132,10 @@ export function toMatch(fixture, teamId, playerId, now) {
   const watched = watchFor(league.name);
   const finalScore = side === 'home' ? [homeGoals, awayGoals] : [awayGoals, homeGoals];
   const lineup = fixture.lineups?.find(({ team }) => team?.id === teamId);
-  const ronaldoListed = [...(lineup?.startXI ?? []), ...(lineup?.substitutes ?? [])]
-    .some(({ player }) => player?.id === playerId);
+  const listed = (entry) => entry.player?.id === playerId;
+  const ronaldoRole = lineup?.startXI?.some(listed) ? 'starter' :
+    lineup?.substitutes?.some(listed) ? 'bench' : null;
+  const ronaldoListed = Boolean(ronaldoRole);
 
   return {
     id: meta.id, date: day, kickoff, competition, status,
@@ -139,7 +144,7 @@ export function toMatch(fixture, teamId, playerId, now) {
     homePenalties: isShootout ? fixture.score?.penalty?.home ?? null : null,
     awayPenalties: isShootout ? fixture.score?.penalty?.away ?? null : null,
     minute: eventMinute({ elapsed: meta.status.elapsed, extra: meta.status.extra }),
-    source: PROVIDER, watch: watched, hasEvents, complete, usableLive, updatedAt: now, ronaldoListed,
+    source: PROVIDER, watch: watched, hasEvents, complete, usableLive, updatedAt: now, ronaldoListed, ronaldoRole,
     ronaldoReview: ronaldoReview || (!complete && counted.some((event) => event.playerId === playerId)),
     goals: confirmed.map((goal) => ({
       date: day, team: label(teams[side].name), opponent: label(teams[otherSide].name),
@@ -222,13 +227,25 @@ export class ApiFootball {
       const today = riyadhDate(now);
       const lastDay = dayAfter(today);
       const fixtures = [];
-      let date = dayAfter(calendarDay ?? dayAfter(baseline.date, -1));
-      for (let scans = 0; date <= lastDay && scans < 5; scans += 1, date = dayAfter(date)) {
-        const rows = await this.get('/fixtures', { date, timezone: 'Asia/Riyadh' });
-        fixtures.push(...rows.filter((fixture) => this.eligibleTeam(fixture)));
-        if (date < today) calendarDay = date;
+      const firstDay = dayAfter(calendarDay ?? dayAfter(baseline.date, -1));
+      const dates = [today];
+      for (let date = firstDay; date < today && dates.length < 4; date = dayAfter(date)) dates.push(date);
+      dates.push(lastDay);
+      let error;
+      let available = false;
+      let todayRead = false;
+      for (const date of dates) {
+        try {
+          const rows = await this.get('/fixtures', { date, timezone: 'Asia/Riyadh' });
+          fixtures.push(...rows.filter((fixture) => this.eligibleTeam(fixture)));
+          available = true;
+          if (date === today) todayRead = true;
+          if (date < today && date === dayAfter(calendarDay ?? dayAfter(baseline.date, -1))) calendarDay = date;
+        } catch (failure) {
+          error ??= failure;
+        }
       }
-      return { fixtures, calendarDay };
+      return { fixtures, calendarDay, available, todayRead, error };
     }
 
     const end = riyadhDate(now + 21 * DAY);
@@ -318,27 +335,53 @@ export class MatchFeed {
   }
 
   nextDelay(now = Date.now()) {
-    const recent = this.snapshot.matches.some((match) => liveStatuses.has(match.status) ||
+    const recent = trackedKickoffs.some(({ kickoff }) => nearKickoff(kickoff, now)) ||
+      this.snapshot.matches.some((match) => liveStatuses.has(match.status) ||
       (['NS', 'TBD'].includes(match.status) && match.kickoff - now <= 40 * 60_000 &&
         match.kickoff - now >= -4 * 3_600_000) ||
       (finalStatuses.has(match.status) && !match.complete && now - match.kickoff < DAY));
     const delay = recent ? this.liveDelay : Math.min(5 * 60_000, this.scheduleDelay);
     const backoff = this.failures ? Math.min(30 * 60_000, 60_000 * 2 ** Math.min(this.failures, 5)) : 0;
-    return backoff && !this.snapshot.lastSync ? backoff : Math.max(delay, backoff);
+    return Math.max(delay, recent ? Math.min(backoff, 5 * 60_000) : backoff);
   }
 
   async sync(now) {
     const matches = new Map(this.snapshot.matches.map((match) => [match.id, match]));
+    const urgentIds = trackedKickoffs.filter(({ fixtureId, kickoff }) => {
+      if (!fixtureId || !nearKickoff(kickoff, now)) return false;
+      const match = matches.get(fixtureId);
+      return !match || (liveStatuses.has(match.status) || match.status === 'NS') && shouldFetch(match, now, this.liveDelay);
+    }).map(({ fixtureId }) => fixtureId);
+    let error;
+    let updated = false;
+    if (urgentIds.length) {
+      try {
+        const details = await this.provider.details(urgentIds, now);
+        for (const match of details) matches.set(match.id, match);
+        updated = details.length > 0;
+      } catch (failure) {
+        error = failure;
+      }
+    }
+    const waitingForMatch = trackedKickoffs.some(({ fixtureId, kickoff }) => nearKickoff(kickoff, now) &&
+      !(fixtureId ? matches.has(fixtureId) : [...matches.values()].some((match) => Math.abs(match.kickoff - kickoff) < 30 * 60_000)));
     const refreshCalendar = !this.lastSchedule || now - this.lastSchedule >= this.scheduleDelay ||
-      riyadhDate(now) !== riyadhDate(this.lastSchedule);
+      riyadhDate(now) !== riyadhDate(this.lastSchedule) || waitingForMatch;
     let calendarDay = this.snapshot.calendarDay;
+    let lastSchedule = this.lastSchedule;
     if (refreshCalendar) {
-      const calendar = await this.provider.fixtures(now, calendarDay);
+      const calendar = await this.provider.fixtures(now, calendarDay).catch((failure) => ({
+        fixtures: [], calendarDay, available: false, todayRead: false, error: failure,
+      }));
       calendarDay = calendar.calendarDay;
+      updated ||= calendar.available !== false;
+      if (calendar.todayRead !== false) lastSchedule = now;
+      error ??= calendar.error;
       const { fixtures } = calendar;
       for (const fixture of fixtures) {
         const id = fixture.fixture.id;
         const previous = matches.get(id);
+        if (previous?.updatedAt === now) continue;
         const candidate = toMatch(fixture, this.provider.eligibleTeam(fixture), this.provider.playerId, 0);
         if (previous?.status === candidate.status && (previous.hasEvents || (candidate.status === 'NS' && previous.updatedAt)) &&
             previous.kickoff === candidate.kickoff) continue;
@@ -349,22 +392,28 @@ export class MatchFeed {
     const ids = due.sort((a, b) => a.updatedAt - b.updatedAt || a.kickoff - b.kickoff)
       .slice(0, refreshCalendar ? 3 : 5).map(({ id }) => id);
     if (ids.length) {
-      const details = await this.provider.details(ids, now);
-      if (details.length !== ids.length) throw new Error('API-Football omitió partidos solicitados.');
-      for (const match of details) matches.set(match.id, match);
+      try {
+        const details = await this.provider.details(ids, now);
+        for (const match of details) matches.set(match.id, match);
+        updated ||= details.length > 0;
+        if (details.length !== ids.length) throw new Error('API-Football omitió partidos solicitados.');
+      } catch (failure) {
+        error ??= failure;
+      }
     }
-    if (!refreshCalendar && !ids.length) return;
-    const lastSchedule = refreshCalendar ? now : this.lastSchedule;
-    const snapshot = { matches: [...matches.values()], lastSync: now, calendarDay, lastSchedule };
-    await this.store.save(snapshot);
-    this.snapshot = snapshot;
-    this.lastSchedule = lastSchedule;
+    if (updated) {
+      const snapshot = { matches: [...matches.values()], lastSync: now, calendarDay, lastSchedule };
+      await this.store.save(snapshot);
+      this.snapshot = snapshot;
+      this.lastSchedule = lastSchedule;
+    }
+    if (error) throw error;
   }
 
   state(now = Date.now()) {
     const live = this.snapshot.matches.find(({ status }) => liveStatuses.has(status));
     const stale = Boolean(live && now - live.updatedAt > Math.max(3 * this.liveDelay, 180_000));
-    const health = !this.provider ? 'archive' : this.failure || stale ? 'degraded' :
+    const health = !this.provider ? 'archive' : stale || (this.failure && !live) ? 'degraded' :
       this.snapshot.lastSync ? 'connected' : 'connecting';
     return { ...this.snapshot, health, stale, delay: this.liveDelay };
   }

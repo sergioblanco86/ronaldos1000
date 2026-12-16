@@ -4,6 +4,7 @@ import { finalStatuses, liveStatuses } from './football.js';
 
 const published = schedule.fixtures.map((match) => ({
   ...match,
+  id: match.fixtureId,
   kickoff: Date.parse(match.kickoff),
   source: schedule.sources[match.source],
   status: 'NS',
@@ -21,6 +22,15 @@ function sameFixture(first, second) {
     pairing(first) === pairing(second);
 }
 
+export function pendingMatch(matches, now) {
+  const isDue = ({ kickoff }) => kickoff <= now && kickoff > now - 3 * 3_600_000;
+  const scheduled = published.filter((entry) => !matches.some((record) => sameFixture(entry, record)));
+  const current = [...matches, ...scheduled].filter((match) => match.status === 'NS' && isDue(match))
+    .sort((a, b) => b.kickoff - a.kickoff)[0];
+  if (!current) return null;
+  return { ...current, source: current.matchSource ?? current.source };
+}
+
 export function upcomingFixtures(matches, now) {
   const started = matches.filter(({ status }) => liveStatuses.has(status) || finalStatuses.has(status) || status === 'SUSP');
   const verified = published.filter((match) =>
@@ -32,7 +42,7 @@ export function upcomingFixtures(matches, now) {
     )
     .sort((a, b) => a.kickoff - b.kickoff)
     .slice(0, 2)
-    .map(({ home, away, kickoff, competition, source, ronaldoListed }) => ({
-      home, away, kickoff, competition, source, ronaldoListed: ronaldoListed === true,
+    .map(({ home, away, kickoff, competition, source, ronaldoListed, ronaldoRole }) => ({
+      home, away, kickoff, competition, source, ronaldoListed: ronaldoListed === true, ronaldoRole,
     }));
 }

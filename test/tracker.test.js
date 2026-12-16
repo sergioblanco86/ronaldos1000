@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import test from 'node:test';
 import { goalCopy, labelName } from '../public/i18n.js';
 import { archiveGoals, baseline, mergeGoals, queryGoals } from '../server/archive.js';
-import { upcomingFixtures } from '../server/calendar.js';
+import { pendingMatch, upcomingFixtures } from '../server/calendar.js';
 import { ApiFootball, MatchFeed, isOfficialFixture, summarizeMatches, toMatch } from '../server/football.js';
 import { openStore } from '../server/store.js';
 
@@ -32,7 +32,7 @@ test('la convocatoria solo se confirma con el jugador en la planilla del equipo 
 });
 
 test('el calendario oficial se completa con la planilla sin duplicar encuentros ni mostrar aplazados', () => {
-  const kickoff = Date.parse('2026-12-16T17:30:00Z');
+  const kickoff = Date.parse('2026-12-16T16:00:00Z');
   const moved = { home: 'Al-Fayha FC', away: 'Al-Nassr', competition: 'Liga saudí',
     kickoff: kickoff + 3_600_000, status: 'NS', ronaldoListed: true };
   const current = upcomingFixtures([moved], now);
@@ -45,7 +45,7 @@ test('el calendario oficial se completa con la planilla sin duplicar encuentros 
 });
 
 test('un partido que empieza antes de la hora publicada desaparece de Próximos', () => {
-  const publishedKickoff = Date.parse('2026-12-16T17:30:00Z');
+  const publishedKickoff = Date.parse('2026-12-16T16:00:00Z');
   const requestTime = publishedKickoff - 30 * 60_000;
   const live = { id: 801, home: 'Al-Fayha FC', away: 'Al-Nassr', competition: 'Pro League',
     kickoff: requestTime - 10 * 60_000, status: '1H' };
@@ -56,6 +56,32 @@ test('un partido que empieza antes de la hora publicada desaparece de Próximos'
   assert.equal(current[0].kickoff, differentCompetition.kickoff);
   assert.equal(current[1].away, 'Al Kholood');
   assert.equal(upcomingFixtures([], publishedKickoff)[0].away, 'Al Kholood');
+  assert.equal(pendingMatch([], publishedKickoff).ronaldoRole, 'starter');
+  assert.equal(pendingMatch([live], publishedKickoff), null);
+});
+
+test('guarda el marcador y la alineación aunque falle una consulta del calendario', async () => {
+  const kickoff = '2026-12-16T16:00:00Z';
+  const duringMatch = Date.parse('2026-12-16T16:45:00Z');
+  const fixture = rawMatch('HT', 0, 0, [], {
+    fixture: { id: 1603109, date: kickoff, status: { short: 'HT', elapsed: 45 } },
+    lineups: [{ team: { id: teamId }, startXI: [{ player: { id: playerId } }] }],
+  });
+  let snapshot = { matches: [], calendarDay: '2026-12-14' };
+  const provider = new ApiFootball('test-key', {
+    env: { API_FOOTBALL_TEAM_ID: teamId },
+    fetcher: async (url) => {
+      if (url.searchParams.get('id') === '1603109') return Response.json({ response: [fixture] });
+      if (url.searchParams.get('date') === '2026-12-16') return Response.json({ response: [fixture] });
+      return new Response(null, { status: 429 });
+    },
+  });
+  const feed = new MatchFeed({ get: () => snapshot, save: (state) => { snapshot = state; } }, provider);
+  await assert.rejects(feed.sync(duringMatch), /HTTP 429/);
+  assert.equal(snapshot.calendarDay, '2026-12-14');
+  assert.equal(snapshot.matches[0].updatedAt, duringMatch);
+  assert.equal(snapshot.matches[0].ronaldoRole, 'starter');
+  assert.equal(summarizeMatches(snapshot.matches, duringMatch).liveMatch.status, 'HT');
 });
 
 function rawMatch(status, home, away, events, changes = {}) {
