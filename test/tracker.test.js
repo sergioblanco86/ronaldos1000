@@ -442,6 +442,25 @@ test('la Supercopa se actualiza desde FotMob cuando ESPN no cubre el partido', a
   assert.equal(snapshot.matches[0].ronaldoRole, 'starter');
   assert.deepEqual(snapshot.matches[0].goals[0].tags, ['Izquierda']);
 
+  snapshot.matches[0] = { ...snapshot.matches[0], status: '2H', minute: '49′' };
+  status.halfs = {
+    firstHalfStarted: '20.12.2026 16:00:00',
+    firstHalfEnded: '20.12.2026 16:48:03',
+    secondHalfStarted: '20.12.2026 16:49:20',
+  };
+  status.liveTime = { short: '52′' };
+  await feed.sync(Date.parse('2026-12-20T16:56:00Z'));
+  assert.equal(snapshot.matches[0].status, 'HT');
+  assert.equal(snapshot.matches[0].minute, null);
+  assert.equal(snapshot.matches[0].events[0].title, 'Descanso');
+  assert.ok(!snapshot.matches[0].events.some(({ title }) => title === 'Inicio del segundo tiempo'));
+
+  status.halfs.secondHalfStarted = '20.12.2026 17:03:03';
+  status.liveTime.short = '47′';
+  await feed.sync(Date.parse('2026-12-20T17:05:00Z'));
+  assert.equal(snapshot.matches[0].status, '2H');
+  assert.equal(snapshot.matches[0].minute, '47′');
+
   status.finished = true;
   status.reason = { short: 'PEN' };
   away.score = 1;

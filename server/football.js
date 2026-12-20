@@ -187,7 +187,8 @@ export function toMatch(fixture, teamId, playerId, now) {
     homeGoals: homeGoals ?? null, awayGoals: awayGoals ?? null,
     homePenalties: isShootout ? fixture.score?.penalty?.home ?? null : null,
     awayPenalties: isShootout ? fixture.score?.penalty?.away ?? null : null,
-    minute: eventMinute({ elapsed: meta.status.elapsed, extra: meta.status.extra }),
+    minute: status === 'HT' ? null : eventMinute({ elapsed: meta.status.elapsed, extra: meta.status.extra }),
+    restartUnconfirmed: meta.status.restartUnconfirmed || undefined,
     source: PROVIDER, watch: watched, hasEvents, complete, usableLive, updatedAt: now, ronaldoListed, ronaldoRole,
     ronaldoReview: ronaldoReview || (!complete && counted.some((event) => event.playerId === playerId)),
     goals: confirmed.map((goal) => ({
@@ -387,7 +388,11 @@ export class ApiFootball {
       }
       let match = primary;
       if (alternate && preferAlternate(alternate, primary)) match = alternate;
-      if (reference && match && !inactiveStatuses.has(match.status) && progress(match) < progress(reference)) match = null;
+      const correctedHalftime = reference?.status === '2H' && reference.fotmobPath &&
+        reference.source === fotmobSource(reference.fotmobPath) && match?.status === 'HT' &&
+        alternate?.restartUnconfirmed;
+      if (reference && match && !correctedHalftime && !inactiveStatuses.has(match.status) &&
+          progress(match) < progress(reference)) match = null;
       if (!match) continue;
       if ((reference?.complete || reference?.usableLive) && !match.complete && !match.hasEvents &&
           (liveStatuses.has(match.status) || finalStatuses.has(match.status)) &&

@@ -33,6 +33,22 @@ async function readMatchPage(fetcher, url) {
   return JSON.parse(pageData).props?.pageProps;
 }
 
+function halfTimeStamp(value) {
+  const parts = /^(\d{2})\.(\d{2})\.(\d{4}) (\d{2}):(\d{2}):(\d{2})$/.exec(value ?? '');
+  if (!parts) return NaN;
+  const [, day, month, year, hour, minute, second] = parts.map(Number);
+  return Date.UTC(year, month - 1, day, hour, minute, second);
+}
+
+function unconfirmedRestart(status, events) {
+  const { firstHalfEnded, secondHalfStarted } = status.halfs ?? {};
+  if (!firstHalfEnded || !secondHalfStarted) return false;
+  const interval = halfTimeStamp(secondHalfStarted) - halfTimeStamp(firstHalfEnded);
+  const secondHalfIncident = events?.some(({ type, time }) =>
+    ['Goal', 'Card', 'Substitution'].includes(type) && Number.isInteger(time) && time > 45);
+  return Number.isFinite(interval) && interval < 8 * 60_000 && !secondHalfIncident;
+}
+
 function phase(status) {
   if (status?.cancelled) return 'CANC';
   const known = phases[status?.reason?.short?.toUpperCase()];
@@ -69,7 +85,10 @@ export async function fotmobFixture(fetcher, entry, teamId, playerId, now) {
   const { general, header, content } = matchUrl ? await readMatchPage(fetcher, matchUrl) : {};
   const kickoff = Date.parse(general?.matchTimeUTCDate);
   const [home, away] = header?.teams ?? [];
-  const status = header?.status && phase(header.status);
+  const reportedPhase = header?.status && phase(header.status);
+  const matchEvents = content?.matchFacts?.events?.events;
+  const restartUnconfirmed = reportedPhase === '2H' && unconfirmedRestart(header.status, matchEvents);
+  const status = restartUnconfirmed ? 'HT' : reportedPhase;
   if (String(general?.matchId) !== entry.fotmobId || general?.leagueId !== cupId ||
       !Number.isFinite(kickoff) || Math.abs(kickoff - entry.kickoff) > 6 * 3_600_000 ||
       ![home?.id, away?.id].includes(clubId) || !status ||
@@ -77,7 +96,6 @@ export async function fotmobFixture(fetcher, entry, teamId, playerId, now) {
 
   const trackedSide = home.id === clubId ? 'home' : 'away';
   const translate = (team) => team.id === clubId ? teamId : -team.id;
-  const matchEvents = content?.matchFacts?.events?.events;
   const events = (matchEvents ?? []).filter((event) => event.type === 'Goal' && !event.isPenaltyShootoutEvent)
     .map((event) => ({
       type: 'Goal',
@@ -104,12 +122,12 @@ export async function fotmobFixture(fetcher, entry, teamId, playerId, now) {
   const lineup = layout?.lineupType === 'standard' && layout[`${trackedSide}Team`];
   const player = (row) => row.id === ronaldoId;
   const listed = [{ player: { id: playerId } }];
-  const elapsed = Number.parseInt(header.status.liveTime?.short, 10);
+  const elapsed = status === 'HT' ? 45 : Number.parseInt(header.status.liveTime?.short, 10);
   const penalties = matchEvents?.findLast((event) => event.isPenaltyShootoutEvent)?.penShootoutScore;
   const venue = content?.matchFacts?.infoBox?.Stadium;
   return {
     fixture: { id: entry.id, date: new Date(kickoff).toISOString(), venue,
-      status: { short: status, elapsed: Number.isInteger(elapsed) ? elapsed : null } },
+      status: { short: status, elapsed: Number.isInteger(elapsed) ? elapsed : null, restartUnconfirmed } },
     teams: { home: { id: translate(home), name: home.name }, away: { id: translate(away), name: away.name } },
     league: { name: competition }, goals,
     events: complete && events.every((event) => event.player.id || event.detail === 'Own Goal') ? timeline : undefined,
