@@ -40,13 +40,11 @@ function halfTimeStamp(value) {
   return Date.UTC(year, month - 1, day, hour, minute, second);
 }
 
-function unconfirmedRestart(status, events) {
+function hasInconsistentRestart(status) {
   const { firstHalfEnded, secondHalfStarted } = status.halfs ?? {};
   if (!firstHalfEnded || !secondHalfStarted) return false;
   const interval = halfTimeStamp(secondHalfStarted) - halfTimeStamp(firstHalfEnded);
-  const secondHalfIncident = events?.some(({ type, time }) =>
-    ['Goal', 'Card', 'Substitution'].includes(type) && Number.isInteger(time) && time > 45);
-  return Number.isFinite(interval) && interval < 8 * 60_000 && !secondHalfIncident;
+  return Number.isFinite(interval) && interval < 8 * 60_000;
 }
 
 function phase(status) {
@@ -87,7 +85,10 @@ export async function fotmobFixture(fetcher, entry, teamId, playerId, now) {
   const [home, away] = header?.teams ?? [];
   const reportedPhase = header?.status && phase(header.status);
   const matchEvents = content?.matchFacts?.events?.events;
-  const restartUnconfirmed = reportedPhase === '2H' && unconfirmedRestart(header.status, matchEvents);
+  const clockSuspect = reportedPhase === '2H' && hasInconsistentRestart(header.status);
+  const secondHalfIncident = matchEvents?.some(({ type, time }) =>
+    ['Goal', 'Card', 'Substitution'].includes(type) && Number.isInteger(time) && time > 45);
+  const restartUnconfirmed = clockSuspect && !secondHalfIncident;
   const status = restartUnconfirmed ? 'HT' : reportedPhase;
   if (String(general?.matchId) !== entry.fotmobId || general?.leagueId !== cupId ||
       !Number.isFinite(kickoff) || Math.abs(kickoff - entry.kickoff) > 6 * 3_600_000 ||
@@ -122,12 +123,12 @@ export async function fotmobFixture(fetcher, entry, teamId, playerId, now) {
   const lineup = layout?.lineupType === 'standard' && layout[`${trackedSide}Team`];
   const player = (row) => row.id === ronaldoId;
   const listed = [{ player: { id: playerId } }];
-  const elapsed = status === 'HT' ? 45 : Number.parseInt(header.status.liveTime?.short, 10);
+  const elapsed = clockSuspect ? null : Number.parseInt(header.status.liveTime?.short, 10);
   const penalties = matchEvents?.findLast((event) => event.isPenaltyShootoutEvent)?.penShootoutScore;
   const venue = content?.matchFacts?.infoBox?.Stadium;
   return {
     fixture: { id: entry.id, date: new Date(kickoff).toISOString(), venue,
-      status: { short: status, elapsed: Number.isInteger(elapsed) ? elapsed : null, restartUnconfirmed } },
+      status: { short: status, elapsed: Number.isInteger(elapsed) ? elapsed : null, restartUnconfirmed, clockSuspect } },
     teams: { home: { id: translate(home), name: home.name }, away: { id: translate(away), name: away.name } },
     league: { name: competition }, goals,
     events: complete && events.every((event) => event.player.id || event.detail === 'Own Goal') ? timeline : undefined,

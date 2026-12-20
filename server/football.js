@@ -189,6 +189,7 @@ export function toMatch(fixture, teamId, playerId, now) {
     awayPenalties: isShootout ? fixture.score?.penalty?.away ?? null : null,
     minute: status === 'HT' ? null : eventMinute({ elapsed: meta.status.elapsed, extra: meta.status.extra }),
     restartUnconfirmed: meta.status.restartUnconfirmed || undefined,
+    clockSuspect: meta.status.clockSuspect || undefined,
     source: PROVIDER, watch: watched, hasEvents, complete, usableLive, updatedAt: now, ronaldoListed, ronaldoRole,
     ronaldoReview: ronaldoReview || (!complete && counted.some((event) => event.playerId === playerId)),
     goals: confirmed.map((goal) => ({
@@ -325,7 +326,8 @@ export class ApiFootball {
       let primary;
       let lastPrimaryAt = previous?.lastPrimaryAt ?? 0;
       const hasBackup = previous?.espnId || previous?.fotmobPath;
-      if (apiId && (!hasBackup || now - lastPrimaryAt >= this.primaryDelay || !liveStatuses.has(previous.status))) {
+      const primaryInterval = previous?.restartUnconfirmed || previous?.clockSuspect ? 30_000 : this.primaryDelay;
+      if (apiId && (!hasBackup || now - lastPrimaryAt >= primaryInterval || !liveStatuses.has(previous.status))) {
         lastPrimaryAt = now;
         try {
           await this.resolveTeam();
@@ -411,7 +413,11 @@ export class ApiFootball {
       if (alternate?.ronaldoListed && !match.ronaldoListed) {
         match = { ...match, ronaldoListed: true, ronaldoRole: alternate.ronaldoRole };
       }
-      matches.push(linkMatch({ ...match, lastPrimaryAt }, id, apiId, { ...previous, ...entry }));
+      const clockSuspect = alternate ? alternate.clockSuspect : previous?.clockSuspect;
+      if (match.clockSuspect && !match.minute && match.status === reference?.status) {
+        match = { ...match, minute: reference.minute };
+      }
+      matches.push(linkMatch({ ...match, clockSuspect, lastPrimaryAt }, id, apiId, { ...previous, ...entry }));
     }
     if (!matches.length && error) throw error;
     return matches;
@@ -431,6 +437,7 @@ const sameProgress = (first, second) => Boolean(first && second && first.status 
   minuteValue(first.minute) === minuteValue(second.minute) && sameScore(first, second));
 function preferAlternate(alternate, primary) {
   if (!primary) return true;
+  if (alternate.clockSuspect && primary.status === alternate.status && primary.complete && !primary.clockSuspect) return false;
   if (inactiveStatuses.has(primary.status) || primary.ronaldoReview && alternate.complete &&
       progress(alternate) === progress(primary) && sameScore(alternate, primary)) return false;
   const phaseChange = progress(alternate) - progress(primary);
