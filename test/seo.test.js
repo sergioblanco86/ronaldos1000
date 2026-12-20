@@ -107,3 +107,24 @@ test('la vista previa de portada usa el contador real y cambia la imagen con cad
   assert.equal(readMeta(root, 'og:description', 'property'), 'Falta 0,9%.');
   assert.match(readMeta(root, 'og:image', 'property'), /-pt\.png$/);
 });
+
+test('publica transmisiones del partido exacto por país y guías para los próximos', async () => {
+  const live = {
+    id: -6456726, date: '2026-12-20', kickoff: Date.parse('2026-12-20T16:00Z'),
+    home: 'Al Nassr FC', away: 'Al Kholood', competition: 'Supercopa saudí',
+    status: '1H', goals: [],
+  };
+  const next = {
+    ...live, id: 6456727, date: '2027-01-01', kickoff: Date.now() + 24 * 60 * 60_000,
+    away: 'Al Hilal', competition: 'Liga saudí', status: 'NS',
+  };
+  const response = await serveSite(new URL('/api/status', origin), 'GET',
+    () => ({ matches: [live, next], country: 'CO' }), template);
+  const state = await response.json();
+  assert.equal(state.country, 'CO');
+  assert.equal(state.liveMatch.broadcast.countries.CO[0].url, 'https://www.youtube.com/watch?v=WvoigguV5ks');
+  assert.equal(state.liveMatch.broadcast.countries.BR[0].name, 'Canal GOAT');
+  const upcoming = state.upcomingMatches.find(({ away }) => away === 'Al Hilal');
+  assert.deepEqual(upcoming.broadcast.countries, {});
+  assert.match(upcoming.broadcast.guide, /spl\.com\.sa/);
+});

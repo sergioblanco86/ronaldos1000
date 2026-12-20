@@ -13,6 +13,11 @@ const locale = locales[lang].tag;
 const t = (key, values) => message(lang, key, values);
 const shotName = (value) => labelName(value, lang);
 const opponentName = (value) => teamName(value, lang);
+const countryNames = new Intl.DisplayNames([locale], { type: 'region' });
+let selectedWatchCountry;
+
+try { selectedWatchCountry = localStorage.getItem('broadcast-country'); } catch {}
+
 
 function pageUrl(path, selectedLanguage = lang) {
   const url = new URL(path, location.origin);
@@ -224,7 +229,12 @@ function homeUrl({ demo = '', anchor = '' } = {}) {
 const rendered = new WeakMap();
 function updateSection(node, html) {
   if (rendered.get(node) === html) return;
+  const openBroadcasts = new Set([...node.querySelectorAll('[data-watch-panel][open]')]
+    .map((panel) => panel.dataset.watchPanel));
   node.innerHTML = html;
+  for (const panel of node.querySelectorAll('[data-watch-panel]')) {
+    if (openBroadcasts.has(panel.dataset.watchPanel)) panel.open = true;
+  }
   rendered.set(node, html);
 }
 
@@ -280,7 +290,7 @@ function heroMatch(state) {
     ${match.ronaldoListed ? `<p class="stadium-event">${lineupLabel(match)}</p>` : ''}
     ${event ? `<p class="stadium-event ${match.ronaldoReview ? 'in-review' : ''}">${escape(event)}</p>` : ''}
     <div class="stadium-match-actions"><a href="#partido">${t('timeline')}</a>
-      ${linkTo(match.watch, t('watch'))}
+      ${match.broadcast ? `<a href="#ver-partido" class="stadium-watch">${t('watch')}</a>` : ''}
       ${state.demo ? `<a href="${homeUrl({ demo: state.demo === 'confirmado' ? 'revision' : 'confirmado' })}">${state.demo === 'confirmado' ? t('reset') : t('confirm')}</a>` : ''}
     </div>
   </aside>`;
@@ -315,7 +325,7 @@ function renderHome(state) {
     ? `<span class="stadium-goal-link"><span class="label">${t('simulatedGoal')}</span><strong class="stadium-goal-meta">${goalMeta}</strong></span>`
     : `<a class="stadium-goal-link" href="${goalUrl(goal)}"><span class="label">${goal.provisional ? t('lastReported') : t('lastGoal')}</span><strong class="stadium-goal-meta">${goalMeta}</strong><span class="arrow-icon" aria-hidden="true"></span></a>`);
   renderMatchSection(state);
-  renderUpcoming(state.upcomingMatches ?? []);
+  renderUpcoming(state.upcomingMatches ?? [], state.country);
   updateSection(main.querySelector('.home-goal-list'), `${latestCard(state.latestGoal, Boolean(state.demo))}${table(state.recentGoals)}`);
   if (firstRender) {
     positionInitialAnchor();
@@ -355,7 +365,8 @@ function scoreBox(match, state) {
       ${match.homePenalties != null && match.awayPenalties != null ? `<p class="shootout">${t('penalties')} ${match.homePenalties}–${match.awayPenalties}</p>` : ''}
       ${message ? `<div class="match-event ${match.ronaldoReview ? 'review' : ''}"><strong>${escape(message)}</strong><p>${subtext}</p></div>` : ''}
       ${isObservation ? `<p class="match-note">${t('inPlaySnapshot')}</p>` : ''}
-      <div class="match-links">${linkTo(match.watch, t('watch'), 'button lime')}${linkTo(match.source, isObservation ? t('openLive') : t('scoreSource'), 'external-light')}</div>
+      ${state.demo ? '' : broadcastPanel(match, state.country, 'ver-partido')}
+      <div class="match-links">${linkTo(match.source, isObservation ? t('openLive') : t('scoreSource'), 'external-light')}</div>
     </div>
   </section>`;
 }
@@ -393,7 +404,50 @@ function renderMatchSection(state) {
     ? `<details class="home-match-widget"><summary>${t('viewSofa')}</summary>${widget}</details>` : '');
 }
 
-function renderUpcoming(matches) {
+function broadcastPanel(match, detectedCountry, id = '') {
+  if (!match.broadcast) return '';
+  const { countries, directory, guide } = match.broadcast;
+  const markets = Object.keys(countries).sort((a, b) => countryNames.of(a).localeCompare(countryNames.of(b), locale));
+  const region = selectedWatchCountry ?? detectedCountry;
+  const selected = markets.includes(region) ? region : '';
+  const entries = (stations) => stations.length ? `<ul class="broadcast-list">${stations.map(({ name, url, type }) => {
+    const category = type === 'youtube' ? 'YouTube' : t(type === 'tv' ? 'broadcastTv' : 'broadcastStream');
+    return `<li>${linkTo(url, name, 'broadcast-link')}<span>${escape(category)}</span></li>`;
+  }).join('')}</ul>` : `<p class="broadcast-empty">${t('watchUnconfirmed')}</p>`;
+  const key = [match.home, match.away, match.kickoff].join('|');
+  return `<details ${id ? `id="${id}" tabindex="-1"` : ''} class="broadcast-panel" data-watch-panel="${escape(key)}">
+    <summary>${t('watch')}</summary>
+    <div class="broadcast-body">
+      ${markets.length ? `<label class="broadcast-country"><span>${t('watchCountry')}</span>
+        <select data-watch-country><option value="">${t('watchOtherCountry')}</option>
+        ${markets.map((market) => `<option value="${market}"${selected === market ? ' selected' : ''}>${escape(countryNames.of(market))}</option>`).join('')}</select></label>` : ''}
+      ${[...markets, ''].map((market) => `<div data-watch-market="${market}"${market === selected ? '' : ' hidden'}>${entries(countries[market] ?? [])}</div>`).join('')}
+      ${linkTo(guide, t('watchGuide'), 'broadcast-guide')}
+      ${linkTo(directory, t('watchDirectory'), 'broadcast-guide')}
+    </div>
+  </details>`;
+}
+
+main.addEventListener('change', (event) => {
+  const select = event.target.closest('[data-watch-country]');
+  if (!select) return;
+  selectedWatchCountry = select.value;
+  try { localStorage.setItem('broadcast-country', selectedWatchCountry); } catch {}
+  for (const picker of main.querySelectorAll('[data-watch-country]')) {
+    picker.value = [...picker.options].some((option) => option.value === selectedWatchCountry) ? selectedWatchCountry : '';
+    for (const market of picker.closest('[data-watch-panel]').querySelectorAll('[data-watch-market]')) {
+      market.hidden = market.dataset.watchMarket !== picker.value;
+    }
+  }
+});
+
+main.addEventListener('click', (event) => {
+  if (!event.target.closest('a[href="#ver-partido"]')) return;
+  const panel = document.querySelector('#ver-partido');
+  if (panel) panel.open = true;
+});
+
+function renderUpcoming(matches, country) {
   const cards = matches.map((match) => {
     const { home, away, competition, kickoff, ronaldoListed, source } = match;
     const date = new Date(kickoff);
@@ -410,6 +464,7 @@ function renderUpcoming(matches) {
         </span>
         ${linkTo(source, t('calendarSource'), 'fixture-source')}
       </div>
+      ${broadcastPanel(match, country)}
     </li>`;
   }).join('');
   updateSection(main.querySelector('.upcoming-content'), cards
@@ -724,7 +779,7 @@ function loadStatus() {
     if (view === '/fuentes' && !initialized) renderSources(state);
     if (view === '/') {
       const visibleState = JSON.stringify([state.count, state.latestGoal, state.liveMatch, state.pendingMatch, state.upcomingMatches,
-        state.lastMatch, state.observation, state.health, state.demo]);
+        state.lastMatch, state.observation, state.health, state.demo, state.country]);
       if (visibleState !== lastView) {
         renderHome(state);
         lastView = visibleState;

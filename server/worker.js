@@ -74,7 +74,10 @@ export default {
     if (destination) return Response.redirect(destination, 301);
     if (url.pathname === '/index.html') return Response.redirect(new URL('/' + url.search, url), 302);
     if (!isSiteRoute(url.pathname)) return env.ASSETS.fetch(request);
-    const getFeedState = () => env.MATCH_TRACKER.getByName('career').read(env.DEPLOYMENT?.id);
+    const getFeedState = async () => ({
+      ...await env.MATCH_TRACKER.getByName('career').read(env.DEPLOYMENT?.id),
+      country: request.cf?.country,
+    });
     const response = await serveSite(url, request.method, getFeedState, async () => {
       const template = await env.ASSETS.fetch(new Request(new URL('/index.html', url)));
       if (!template.ok) throw new Error('No se encontró la plantilla de la web.');

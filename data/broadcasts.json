@@ -1,0 +1,24 @@
+[
+  {
+    "home": "Al Nassr",
+    "away": "Al Kholood",
+    "competition": "Supercopa saudí",
+    "kickoff": "2026-12-20T16:00:00Z",
+    "countries": {
+      "CO": [{ "name": "Fox One MX", "type": "youtube", "url": "https://www.youtube.com/watch?v=WvoigguV5ks" }],
+      "MX": [{ "name": "Fox One MX", "type": "youtube", "url": "https://www.youtube.com/watch?v=WvoigguV5ks" }],
+      "BR": [
+        { "name": "Canal GOAT", "type": "youtube", "url": "https://www.youtube.com/watch?v=sZudNd8ZZHM" },
+        { "name": "Band", "type": "tv", "url": "https://www.band.com.br/esportes/futebol/futebol-internacional/campeonato-saudita/al-nassr-x-al-kholood-horario-e-onde-assistir" },
+        { "name": "Bandplay", "type": "stream", "url": "https://www.bandplay.com/" }
+      ],
+      "PT": [{ "name": "Sport TV 4", "type": "tv", "url": "https://www.sporttv.pt/jogos/mg%3Asportevent%3Asg0gs2ewl1b5/al-nassr-vs-al-kholood" }],
+      "US": [
+        { "name": "FOX Sports 2", "type": "tv", "url": "https://www.foxsports.com/live/fs2" },
+        { "name": "FOX Deportes", "type": "tv", "url": "https://www.foxsports.com/live/fox-deportes" },
+        { "name": "FOX One", "type": "stream", "url": "https://www.fox.com/" }
+      ]
+    },
+    "directory": "https://www.livesoccertv.com/match/al-nassr-vs-al-kholood/4cy4jq"
+  }
+]
