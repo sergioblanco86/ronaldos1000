@@ -36,10 +36,18 @@ export class MatchTracker extends DurableObject {
       if (!this.feed.lastBackupCalendar || this.feed.failures || this.feed.state(now).liveMatch) await this.scheduleRefresh(now);
       await this.ctx.storage.put('deployedVersion', version);
     }
+    const state = this.feed.state(now);
+    const live = state.liveMatch;
+    const overdueLive = live && now - live.updatedAt >= 2 * (live.espnId || live.fotmobPath ?
+      this.feed.backupDelay : this.feed.liveDelay);
+    if (this.feed.provider && overdueLive && now - (this.lastRefreshStarted ?? 0) >= this.feed.backupDelay) {
+      await this.refreshFeed();
+      return this.feed.state();
+    }
     if (this.feed.provider && (this.nextRefresh === null || now >= this.nextRefresh)) {
       this.ctx.waitUntil(this.refreshFeed());
     }
-    return this.feed.state(now);
+    return state;
   }
 
   async scheduleRefresh(at) {
@@ -53,6 +61,7 @@ export class MatchTracker extends DurableObject {
   }
 
   async updateFeed() {
+    this.lastRefreshStarted = Date.now();
     try {
       await this.feed.refresh();
       await this.ctx.storage.put('failures', this.feed.failures);

@@ -643,7 +643,8 @@ export class MatchFeed {
 
   state(now = Date.now()) {
     const live = this.snapshot.matches.find(({ status }) => liveStatuses.has(status));
-    const stale = Boolean(live && now - live.updatedAt > Math.max(3 * this.liveDelay, 180_000));
+    const liveInterval = live?.espnId || live?.fotmobPath ? this.backupDelay : this.liveDelay;
+    const stale = Boolean(live && now - live.updatedAt > 3 * liveInterval);
     const health = !this.provider ? 'archive' : stale || (this.failure && !live) ? 'degraded' :
       this.snapshot.lastSync ? 'connected' : 'connecting';
     return { ...this.snapshot, health, stale, delay: this.liveDelay };
