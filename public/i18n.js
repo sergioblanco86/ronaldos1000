@@ -209,6 +209,7 @@ const labels = {
   'Gol en revisión': ['Goal under review', 'Golo em revisão'],
   'Inicio del partido': ['Kick-off', 'Início do jogo'],
   'Inicio del segundo tiempo': ['Second half begins', 'Início da segunda parte'],
+  'Gol con autor por confirmar': ['Goal scorer to be confirmed', 'Autor do golo por confirmar'],
   'Final del partido': ['Full time', 'Fim do jogo'],
   'Tarjeta amarilla': ['Yellow card', 'Cartão amarelo'],
   'Tarjeta roja': ['Red card', 'Cartão vermelho'],

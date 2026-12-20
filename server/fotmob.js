@@ -57,9 +57,16 @@ export async function fotmobCup(fetcher) {
   }));
 }
 
-export async function fotmobFixture(fetcher, entry, teamId, playerId) {
+export async function fotmobFixture(fetcher, entry, teamId, playerId, now) {
   const source = fotmobSource(entry.fotmobPath);
-  const { general, header, content } = source ? await readMatchPage(fetcher, source) : {};
+  const matchUrl = source ? new URL(source) : null;
+  if (matchUrl) {
+    matchUrl.hash = '';
+    if (now >= entry.kickoff - 5 * 60_000 && now <= entry.kickoff + 4 * 3_600_000) {
+      matchUrl.searchParams.set('live', String(Math.floor(now / 30_000)));
+    }
+  }
+  const { general, header, content } = matchUrl ? await readMatchPage(fetcher, matchUrl) : {};
   const kickoff = Date.parse(general?.matchTimeUTCDate);
   const [home, away] = header?.teams ?? [];
   const status = header?.status && phase(header.status);
@@ -76,7 +83,10 @@ export async function fotmobFixture(fetcher, entry, teamId, playerId) {
       type: 'Goal',
       detail: event.ownGoal ? 'Own Goal' : event.goalDescriptionKey === 'penalty' ? 'Penalty' : 'Normal Goal',
       team: { id: translate(event.isHome ? home : away) },
-      player: { id: event.player?.id === ronaldoId ? playerId : event.player?.id ?? null, name: event.player?.name },
+      player: {
+        id: event.player?.id === ronaldoId ? playerId : event.player?.id > 0 ? event.player.id : null,
+        name: event.player?.id > 0 ? event.player.name : null,
+      },
       time: { elapsed: event.time, extra: event.overloadTime },
       assist: { name: event.assistInput }, finish: shotTags[event.shotmapEvent?.shotType],
     })).sort((a, b) => a.time.elapsed - b.time.elapsed || (a.time.extra ?? 0) - (b.time.extra ?? 0));
@@ -101,7 +111,9 @@ export async function fotmobFixture(fetcher, entry, teamId, playerId) {
     fixture: { id: entry.id, date: new Date(kickoff).toISOString(), venue,
       status: { short: status, elapsed: Number.isInteger(elapsed) ? elapsed : null } },
     teams: { home: { id: translate(home), name: home.name }, away: { id: translate(away), name: away.name } },
-    league: { name: competition }, goals, events: complete ? timeline : undefined,
+    league: { name: competition }, goals,
+    events: complete && events.every((event) => event.player.id || event.detail === 'Own Goal') ? timeline : undefined,
+    reportedEvents: complete ? timeline : incidents,
     score: status === 'PEN' ? { extratime: goals, penalty: {
       home: penalties?.[0] ?? penalties?.home ?? null, away: penalties?.[1] ?? penalties?.away ?? null,
     } } : undefined,

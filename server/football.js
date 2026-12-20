@@ -141,7 +141,7 @@ export function toMatch(fixture, teamId, playerId, now) {
   const teamGoals = side === 'home' ? homeGoals : awayGoals;
   const kickoff = Date.parse(meta.date);
   const hasEvents = Array.isArray(fixture.events);
-  const { events, goals, ronaldoReview } = reconcileEvents(hasEvents ? fixture.events : [], playerId, teamId);
+  const { events, goals, ronaldoReview } = reconcileEvents(hasEvents ? fixture.events : fixture.reportedEvents ?? [], playerId, teamId);
 
   let counted = goals.filter((goal) => goal.teamId === teamId && goal.decision === 'score');
   if (isShootout && Number.isInteger(teamGoals) && counted.length > teamGoals &&
@@ -175,8 +175,8 @@ export function toMatch(fixture, teamId, playerId, now) {
       cancelled: 'Gol anulado por el VAR', confirmed: 'Gol confirmado por el VAR', review: 'Revisión del VAR',
     }[event.decision] : event.decision === 'cancelled' ? 'Gol anulado' :
       event.decision === 'review' ? 'Gol en revisión' : event.detail === 'own goal' ? 'Autogol' :
-        event.detail === 'penalty' ? 'Gol de penal' : 'Gol'),
-    pending: event.decision === 'review',
+        event.playerId === null ? 'Gol con autor por confirmar' : event.detail === 'penalty' ? 'Gol de penal' : 'Gol'),
+    pending: event.decision === 'review' || (isGoal(event) && event.playerId === null && event.detail !== 'own goal'),
   })), ...phaseEvents(status)].sort((a, b) => minuteValue(b.minute) - minuteValue(a.minute));
   if (finalStatuses.has(status)) timeline.unshift({ minute: null, title: 'Final del partido' });
 
@@ -373,7 +373,7 @@ export class ApiFootball {
           (!alternate.complete && alternate.kickoff <= now) || !alternate.ronaldoListed && alternate.status === 'NS')) {
         try {
           const team = this.teamId ?? 2939;
-          const raw = await fotmobFixture(this.fetcher, previous, team, this.playerId);
+          const raw = await fotmobFixture(this.fetcher, previous, team, this.playerId, now);
           if (raw) {
             const cup = toMatch(raw, team, this.playerId, now);
             cup.source = fotmobSource(previous.fotmobPath);
@@ -395,7 +395,8 @@ export class ApiFootball {
           match.homeGoals >= reference.homeGoals && match.awayGoals >= reference.awayGoals) {
         const unchangedScore = reference.complete && sameScore(match, reference);
         match = {
-          ...match, complete: unchangedScore, usableLive: true, events: reference.events,
+          ...match, complete: unchangedScore, usableLive: true,
+          events: match.events.some((event) => event.player || event.pending) ? match.events : reference.events,
           goals: reference.goals.map((goal) => ({
             ...goal, result: match.home === goal.team ? [match.homeGoals, match.awayGoals].join('–') :
               [match.awayGoals, match.homeGoals].join('–'), provisional: !unchangedScore || !finalStatuses.has(match.status),
