@@ -77,7 +77,7 @@ export async function fotmobFixture(fetcher, entry, teamId, playerId, now) {
   if (matchUrl) {
     matchUrl.hash = '';
     if (now >= entry.kickoff - 5 * 60_000 && now <= entry.kickoff + 4 * 3_600_000) {
-      matchUrl.searchParams.set('live', String(Math.floor(now / 30_000)));
+      matchUrl.searchParams.set('live', String(Math.floor(now / 20_000)));
     }
   }
   const { general, header, content } = matchUrl ? await readMatchPage(fetcher, matchUrl) : {};

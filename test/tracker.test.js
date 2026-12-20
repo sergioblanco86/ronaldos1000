@@ -435,7 +435,7 @@ test('la Supercopa se actualiza desde FotMob cuando ESPN no cubre el partido', a
     { type: 'Substitution', time: 26, isHome: true, swap: [{ name: 'Entra' }, { name: 'Sale' }] },
   );
   await feed.sync(Date.parse('2026-12-20T16:28:00Z'));
-  assert.equal(feed.nextDelay(Date.parse('2026-12-20T16:28:00Z')), 30_000);
+  assert.equal(feed.nextDelay(Date.parse('2026-12-20T16:28:00Z')), 20_000);
   assert.deepEqual(snapshot.matches[0].events.map(({ title }) => title),
     ['Gol', 'Sustitución', 'Tarjeta amarilla', 'Inicio del partido']);
   assert.equal(snapshot.matches[0].status, '1H');

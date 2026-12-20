@@ -481,7 +481,7 @@ export class MatchFeed {
     this.provider = provider;
     this.snapshot = store.get();
     this.liveDelay = boundedEnv(env, 'API_FOOTBALL_LIVE_SECONDS', 180, 60) * 1_000;
-    this.backupDelay = boundedEnv(env, 'BACKUP_LIVE_SECONDS', 30, 30) * 1_000;
+    this.backupDelay = boundedEnv(env, 'BACKUP_LIVE_SECONDS', 20, 20) * 1_000;
     this.scheduleDelay = boundedEnv(env, 'API_FOOTBALL_FIXTURES_REFRESH_MINUTES', 180, 5) * 60_000;
     this.failure = null;
     this.failures = 0;
@@ -532,7 +532,7 @@ export class MatchFeed {
       liveStatuses.has(match.status) && (match.espnId || match.fotmobPath));
     const delay = liveBackup ? this.backupDelay : recent ? this.liveDelay : Math.min(5 * 60_000, this.scheduleDelay);
     const backoff = this.failures ? Math.min(30 * 60_000, 60_000 * 2 ** Math.min(this.failures, 5)) : 0;
-    return Math.max(delay, recent ? Math.min(backoff, 5 * 60_000) : backoff);
+    return Math.max(delay, liveBackup ? Math.min(backoff, 60_000) : recent ? Math.min(backoff, 5 * 60_000) : backoff);
   }
 
   async sync(now) {

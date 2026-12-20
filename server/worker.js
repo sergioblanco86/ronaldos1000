@@ -29,6 +29,17 @@ export class MatchTracker extends DurableObject {
     });
   }
 
+  async fetch(request) {
+    const [client, server] = Object.values(new WebSocketPair());
+    this.ctx.acceptWebSocket(server);
+    server.send('update');
+    return new Response(null, { status: 101, webSocket: client });
+  }
+
+  webSocketMessage(socket) {
+    socket.close(1008, 'Live feed is read-only');
+  }
+
   async read(version) {
     const now = Date.now();
     if (this.feed.provider && version && version !== this.deployedVersion) {
@@ -62,8 +73,17 @@ export class MatchTracker extends DurableObject {
 
   async updateFeed() {
     this.lastRefreshStarted = Date.now();
+    const before = this.feed.state();
     try {
       await this.feed.refresh();
+      const after = this.feed.state();
+      if (before.lastSync !== after.lastSync || before.health !== after.health) {
+        for (const socket of this.ctx.getWebSockets()) {
+          if (socket.readyState === WebSocket.OPEN) {
+            try { socket.send('update'); } catch { socket.close(1011, 'Reconnect'); }
+          }
+        }
+      }
       await this.ctx.storage.put('failures', this.feed.failures);
     } finally {
       await this.scheduleRefresh(Date.now() + this.feed.nextDelay());
@@ -82,6 +102,14 @@ export default {
     const destination = canonicalRedirect(url);
     if (destination) return Response.redirect(destination, 301);
     if (url.pathname === '/index.html') return Response.redirect(new URL('/' + url.search, url), 302);
+    if (url.pathname === '/api/live') {
+      if (request.method !== 'GET' || request.headers.get('Upgrade')?.toLowerCase() !== 'websocket') {
+        return new Response('WebSocket upgrade required', { status: 426 });
+      }
+      const origin = request.headers.get('Origin');
+      if (origin && origin !== url.origin) return new Response(null, { status: 403 });
+      return env.MATCH_TRACKER.getByName('career').fetch(request);
+    }
     if (!isSiteRoute(url.pathname)) return env.ASSETS.fetch(request);
     const getFeedState = async () => ({
       ...await env.MATCH_TRACKER.getByName('career').read(env.DEPLOYMENT?.id),

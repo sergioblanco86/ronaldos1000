@@ -855,23 +855,53 @@ function loadStatus() {
     return state.health === 'archive' ? 60_000 : state.liveMatch || state.pendingMatch || state.health === 'connecting' ? 10_000 : 45_000;
   }
 
+  let socket;
+  let pollTimer;
+  let requestPending = false;
+  let updateQueued = false;
+  const enablesLive = !demo && view === '/' && location.protocol === 'https:' && typeof WebSocket !== 'undefined';
+
+  function schedulePoll(delay) {
+    clearTimeout(pollTimer);
+    if (!demo) pollTimer = setTimeout(tick, socket?.readyState === WebSocket.OPEN ? 60_000 : delay);
+  }
+
   async function tick() {
+    if (requestPending) {
+      updateQueued = true;
+      return;
+    }
+    requestPending = true;
     let delay = 60_000;
     try {
       delay = applyState(await request(path));
     } catch {
       updateMatchNav({ health: 'degraded', liveMatch: currentMatch }, t('scoreboardError'));
       if (!initialized) main.innerHTML = `<div class="empty"><h1>${t('dataError')}</h1><p>${t('reloadHelp')}</p><a href="" class="button">${t('reload')}</a></div>`;
+    } finally {
+      requestPending = false;
     }
-    if (!demo) setTimeout(tick, delay);
+    if (updateQueued) {
+      updateQueued = false;
+      void tick();
+    } else schedulePoll(delay);
   }
 
-  if (boot) {
-    const delay = applyState(boot.state, boot.archive);
-    if (!demo) setTimeout(tick, delay);
-  } else {
-    void tick();
+  function connectLive() {
+    socket = new WebSocket(`wss://${location.host}/api/live`);
+    socket.addEventListener('message', (event) => {
+      if (event.data === 'update') void tick();
+    });
+    socket.addEventListener('close', () => {
+      socket = null;
+      void tick();
+      setTimeout(connectLive, 15_000);
+    });
   }
+
+  if (boot) schedulePoll(applyState(boot.state, boot.archive));
+  else void tick();
+  if (enablesLive) connectLive();
 }
 
 loadStatus();

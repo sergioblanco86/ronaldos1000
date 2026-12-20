@@ -78,7 +78,7 @@ function demo(state, confirmed) {
 }
 
 export const securityHeaders = {
-    'Content-Security-Policy': "default-src 'self'; img-src 'self'; frame-src https://www.youtube-nocookie.com https://widgets.sofascore.com; object-src 'none'; base-uri 'self'; frame-ancestors 'none'; form-action 'self'",
+    'Content-Security-Policy': "default-src 'self'; img-src 'self'; connect-src 'self' wss://ronaldos1000.com; frame-src https://www.youtube-nocookie.com https://widgets.sofascore.com; object-src 'none'; base-uri 'self'; frame-ancestors 'none'; form-action 'self'",
     'Referrer-Policy': 'strict-origin-when-cross-origin',
     'X-Content-Type-Options': 'nosniff',
     'Permissions-Policy': 'camera=(), microphone=(), geolocation=()',
