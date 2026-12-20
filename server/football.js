@@ -395,6 +395,14 @@ export class ApiFootball {
       if (!primary && apiId && alternate?.clockSuspect && now - lastPrimaryAt >= 30_000) {
         primary = await readPrimary();
       }
+      if (!primary && alternate?.restartUnconfirmed && reference?.status === '2H' &&
+          (reference.source === PROVIDER || reference.restartConfirmed)) {
+        alternate = {
+          ...alternate, status: '2H', restartUnconfirmed: undefined, restartConfirmed: true,
+          goals: alternate.goals.map((goal) => ({ ...goal, provisional: true })),
+          events: [...phaseEvents('2H').slice(0, 1), ...alternate.events.filter((event) => event.title !== 'Descanso')],
+        };
+      }
       let match = primary;
       if (alternate && preferAlternate(alternate, primary)) match = alternate;
       const correctedHalftime = reference?.status === '2H' && reference.fotmobPath &&
@@ -421,9 +429,6 @@ export class ApiFootball {
         match = { ...match, ronaldoListed: true, ronaldoRole: alternate.ronaldoRole };
       }
       const clockSuspect = alternate ? alternate.clockSuspect : previous?.clockSuspect;
-      if (match.clockSuspect && !match.minute && match.status === reference?.status) {
-        match = { ...match, minute: reference.minute };
-      }
       matches.push(linkMatch({ ...match, clockSuspect, lastPrimaryAt }, id, apiId, { ...previous, ...entry }));
     }
     if (!matches.length && error) throw error;

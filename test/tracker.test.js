@@ -400,6 +400,7 @@ test('la Supercopa se actualiza desde FotMob cuando ESPN no cubre el partido', a
   const general = { matchId, leagueId: 10074, matchTimeUTCDate: kickoff };
   const lineup = { lineupType: 'lastStarting11', homeTeam: { starters: [{ id: 30893 }] } };
   const events = [];
+  let primaryRestart = false;
   const header = { teams: [home, away], status };
   const html = (pageProps) => new Response(
     '<script id="__NEXT_DATA__" type="application/json">' + JSON.stringify({ props: { pageProps } }) + '</script>',
@@ -407,7 +408,14 @@ test('la Supercopa se actualiza desde FotMob cuando ESPN no cubre el partido', a
   const provider = new ApiFootball('test-key', {
     env: { API_FOOTBALL_TEAM_ID: teamId },
     async fetcher(url) {
-      if (url.hostname === 'v3.football.api-sports.io') return new Response(null, { status: 429 });
+      if (url.hostname === 'v3.football.api-sports.io') {
+        if (!primaryRestart || url.searchParams.get('id') !== '1658605') return new Response(null, { status: 429 });
+        return Response.json({ response: [rawMatch('2H', 1, 0, [goal(27)], {
+          league: { name: 'Super Cup', country: 'Saudi Arabia' },
+          fixture: { id: 1658605, date: kickoff, status: { short: '2H', elapsed: 46 } },
+          teams: { home: { id: teamId, name: home.name }, away: { id: opponentId, name: away.name } },
+        })] });
+      }
       if (url.hostname === 'site.api.espn.com') return Response.json({ events: [] });
       if (url.pathname.startsWith('/leagues/')) {
         return html({ fixtures: { allMatches: [{ id: matchId, status, home, away, pageUrl }] } });
@@ -454,6 +462,15 @@ test('la Supercopa se actualiza desde FotMob cuando ESPN no cubre el partido', a
   assert.equal(snapshot.matches[0].minute, null);
   assert.equal(snapshot.matches[0].events[0].title, 'Descanso');
   assert.ok(!snapshot.matches[0].events.some(({ title }) => title === 'Inicio del segundo tiempo'));
+
+  const afterRestart = Date.parse('2026-12-20T16:56:40Z');
+  const halted = { ...snapshot.matches[0], apiId: 1658605, lastPrimaryAt: afterRestart - 35_000 };
+  primaryRestart = true;
+  const [correct] = await provider.details([halted.id], afterRestart, new Map([[halted.id, halted]]));
+  assert.equal(correct.status, '2H');
+  assert.equal(correct.minute, '46′');
+  assert.equal(correct.clockSuspect, true);
+  primaryRestart = false;
 
   status.halfs.secondHalfStarted = '20.12.2026 17:03:03';
   status.liveTime.short = '47′';

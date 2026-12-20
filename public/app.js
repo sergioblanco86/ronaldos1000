@@ -382,13 +382,11 @@ function renderMatchSection(state) {
   const entries = match.events?.length ? match.events.map((event) => `<li class="${event.pending ? 'event-review' : event.ronaldo ? 'event-ronaldo' : ''}">
     <span class="mono">${escape(event.minute ?? '—')}</span><strong>${escape(eventCopy(event.title, lang))}</strong><span class="muted">${escape(eventCopy(event.player, lang))}</span></li>`).join('') : '';
   const demoLink = state.demo === 'confirmado' ? ['revision', t('resetDemo')] : ['confirmado', t('confirmDemo')];
-  const note = state.liveMatch && state.health === 'degraded'
-    ? `<p class="status-note">${t('delayedNotice')}</p>` : '';
   updateSection(main.querySelector('.match-section-content'), `<div class="section-heading">
     <h2 id="partido-title">${title}</h2>
     ${state.demo ? `<a href="${homeUrl({ anchor: 'partido' })}" class="button outline">${t('exitDemo')}</a>` : ''}
     </div>
-    ${state.demo ? `<div class="demo-bar"><span class="label">${t('matchDemo')}</span><a href="${homeUrl({ demo: demoLink[0], anchor: 'partido' })}" class="text-link">${demoLink[1]}</a></div>` : note}
+    ${state.demo ? `<div class="demo-bar"><span class="label">${t('matchDemo')}</span><a href="${homeUrl({ demo: demoLink[0], anchor: 'partido' })}" class="text-link">${demoLink[1]}</a></div>` : ''}
     <div class="home-match-grid">
       ${scoreBox(match, state)}
       <section class="timeline" aria-labelledby="timeline-title"><h2 id="timeline-title">${t('timeline')}</h2>
