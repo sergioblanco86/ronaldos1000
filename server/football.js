@@ -323,21 +323,25 @@ export class ApiFootball {
     for (const id of ids) {
       const previous = known.get(id);
       const apiId = previous?.apiId ?? (id > 0 ? id : null);
-      let primary;
       let lastPrimaryAt = previous?.lastPrimaryAt ?? 0;
-      const hasBackup = previous?.espnId || previous?.fotmobPath;
-      const primaryInterval = previous?.restartUnconfirmed || previous?.clockSuspect ? 30_000 : this.primaryDelay;
-      if (apiId && (!hasBackup || now - lastPrimaryAt >= primaryInterval || !liveStatuses.has(previous.status))) {
+      const readPrimary = async () => {
         lastPrimaryAt = now;
         try {
           await this.resolveTeam();
           const fixtures = await this.get('/fixtures', { id: apiId });
           const fixture = fixtures.find((row) => row.fixture?.id === apiId);
           const team = fixture && this.eligibleTeam(fixture);
-          if (team) primary = toMatch(fixture, team, this.playerId, now);
+          return team ? toMatch(fixture, team, this.playerId, now) : null;
         } catch (failure) {
           error ??= failure;
+          return null;
         }
+      };
+      let primary;
+      const hasBackup = previous?.espnId || previous?.fotmobPath;
+      const primaryInterval = previous?.restartUnconfirmed || previous?.clockSuspect ? 30_000 : this.primaryDelay;
+      if (apiId && (!hasBackup || now - lastPrimaryAt >= primaryInterval || !liveStatuses.has(previous.status))) {
+        primary = await readPrimary();
       }
 
       let entry = previous?.espnId ? { ...previous, national: previous.espnNational } :
@@ -387,6 +391,9 @@ export class ApiFootball {
         } catch (failure) {
           error ??= failure;
         }
+      }
+      if (!primary && apiId && alternate?.clockSuspect && now - lastPrimaryAt >= 30_000) {
+        primary = await readPrimary();
       }
       let match = primary;
       if (alternate && preferAlternate(alternate, primary)) match = alternate;
