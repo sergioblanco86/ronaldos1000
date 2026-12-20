@@ -190,6 +190,7 @@ export function toMatch(fixture, teamId, playerId, now) {
     minute: status === 'HT' ? null : eventMinute({ elapsed: meta.status.elapsed, extra: meta.status.extra }),
     restartUnconfirmed: meta.status.restartUnconfirmed || undefined,
     clockSuspect: meta.status.clockSuspect || undefined,
+    clockSource: meta.status.clockSource,
     source: PROVIDER, watch: watched, hasEvents, complete, usableLive, updatedAt: now, ronaldoListed, ronaldoRole,
     ronaldoReview: ronaldoReview || (!complete && counted.some((event) => event.playerId === playerId)),
     goals: confirmed.map((goal) => ({

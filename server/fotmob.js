@@ -1,4 +1,5 @@
 import { fixtureTeam } from './espn.js';
+import { verifiedSecondHalfClock } from './flashscore.js';
 
 const origin = 'https://www.fotmob.com';
 const clubId = 101918;
@@ -85,7 +86,9 @@ export async function fotmobFixture(fetcher, entry, teamId, playerId, now) {
   const [home, away] = header?.teams ?? [];
   const reportedPhase = header?.status && phase(header.status);
   const matchEvents = content?.matchFacts?.events?.events;
-  const clockSuspect = reportedPhase === '2H' && hasInconsistentRestart(header.status);
+  const inconsistentClock = reportedPhase === '2H' && hasInconsistentRestart(header.status);
+  const corroboratedClock = inconsistentClock ? await verifiedSecondHalfClock(fetcher, entry, now) : null;
+  const clockSuspect = inconsistentClock && !corroboratedClock;
   const secondHalfIncident = matchEvents?.some(({ type, time }) =>
     ['Goal', 'Card', 'Substitution'].includes(type) && Number.isInteger(time) && time > 45);
   const restartUnconfirmed = clockSuspect && !secondHalfIncident;
@@ -123,12 +126,13 @@ export async function fotmobFixture(fetcher, entry, teamId, playerId, now) {
   const lineup = layout?.lineupType === 'standard' && layout[`${trackedSide}Team`];
   const player = (row) => row.id === ronaldoId;
   const listed = [{ player: { id: playerId } }];
-  const elapsed = clockSuspect ? null : Number.parseInt(header.status.liveTime?.short, 10);
+  const elapsed = corroboratedClock?.elapsed ?? (clockSuspect ? null : Number.parseInt(header.status.liveTime?.short, 10));
   const penalties = matchEvents?.findLast((event) => event.isPenaltyShootoutEvent)?.penShootoutScore;
   const venue = content?.matchFacts?.infoBox?.Stadium;
   return {
     fixture: { id: entry.id, date: new Date(kickoff).toISOString(), venue,
-      status: { short: status, elapsed: Number.isInteger(elapsed) ? elapsed : null, restartUnconfirmed, clockSuspect } },
+      status: { short: status, elapsed: Number.isInteger(elapsed) ? elapsed : null, extra: corroboratedClock?.extra,
+        clockSource: corroboratedClock?.source, restartUnconfirmed, clockSuspect } },
     teams: { home: { id: translate(home), name: home.name }, away: { id: translate(away), name: away.name } },
     league: { name: competition }, goals,
     events: complete && events.every((event) => event.player.id || event.detail === 'Own Goal') ? timeline : undefined,
