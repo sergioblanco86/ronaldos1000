@@ -2,12 +2,15 @@ import {
   attribution, baseline, goalDetail, label, lastKnownMatch, mergeGoals, milestone, queryGoals,
 } from './archive.js';
 import { withBroadcasts } from './broadcasts.js';
+import { withVenue } from './venues.js';
 import { finalStatuses, summarizeMatches } from './football.js';
 import { pendingMatch, upcomingFixtures } from './calendar.js';
 import { pageSummary, robots, seoHead, sitemap } from './seo.js';
 import { socialImageRoute } from './social-image.js';
 import { language, locales, message } from '../public/i18n.js';
 import matchObservations from '../data/match-observations.json' with { type: 'json' };
+
+const matchDetails = (match) => withBroadcasts(withVenue(match));
 
 function dataForRequest({ matches, health, lastSync, stale, country }) {
   const now = Date.now();
@@ -37,12 +40,12 @@ function dataForRequest({ matches, health, lastSync, stale, country }) {
       milestone,
       latestGoal: goalDetail(goals.at(-1)),
       recentGoals: goals.slice(-10).reverse().map(goalDetail),
-      liveMatch: withBroadcasts(liveMatch),
-      pendingMatch: liveMatch ? null : withBroadcasts(pendingMatch(matches, now)),
+      liveMatch: matchDetails(liveMatch),
+      pendingMatch: liveMatch ? null : matchDetails(pendingMatch(matches, now)),
       observation: latestMatch.status === 'OBS' ? latestMatch : null,
-      nextMatch: withBroadcasts(nextMatch),
-      upcomingMatches: upcomingFixtures(matches, now).map(withBroadcasts),
-      lastMatch: withBroadcasts(latestMatch),
+      nextMatch: matchDetails(nextMatch),
+      upcomingMatches: upcomingFixtures(matches, now).map(matchDetails),
+      lastMatch: matchDetails(latestMatch),
       country: /^[A-Z]{2}$/.test(country ?? '') ? country : null,
       attribution,
       health, lastSync, stale,

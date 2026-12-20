@@ -79,8 +79,9 @@ export async function fotmobFixture(fetcher, entry, teamId, playerId) {
   const listed = [{ player: { id: playerId } }];
   const elapsed = Number.parseInt(header.status.liveTime?.short, 10);
   const penalties = matchEvents?.findLast((event) => event.isPenaltyShootoutEvent)?.penShootoutScore;
+  const venue = content?.matchFacts?.infoBox?.Stadium;
   return {
-    fixture: { id: entry.id, date: new Date(kickoff).toISOString(), venue: { name: content?.matchFacts?.infoBox?.Stadium?.name },
+    fixture: { id: entry.id, date: new Date(kickoff).toISOString(), venue,
       status: { short: status, elapsed: Number.isInteger(elapsed) ? elapsed : null } },
     teams: { home: { id: translate(home), name: home.name }, away: { id: translate(away), name: away.name } },
     league: { name: competition }, goals, events: complete ? events : undefined,

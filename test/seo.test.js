@@ -122,6 +122,8 @@ test('publica transmisiones del partido exacto por país y guías para los próx
     () => ({ matches: [live, next], country: 'CO' }), template);
   const state = await response.json();
   assert.equal(state.country, 'CO');
+  assert.equal(state.liveMatch.venue.name, 'Jaber Al-Ahmad International Stadium');
+  assert.equal(state.liveMatch.venue.city, 'Al-Ardiya');
   assert.equal(state.liveMatch.broadcast.countries.CO[0].url, 'https://www.youtube.com/watch?v=WvoigguV5ks');
   assert.equal(state.liveMatch.broadcast.countries.BR[0].name, 'Canal GOAT');
   const upcoming = state.upcomingMatches.find(({ away }) => away === 'Al Hilal');

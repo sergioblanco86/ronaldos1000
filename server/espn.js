@@ -76,6 +76,12 @@ export async function getEspn(fetcher, path) {
   return response.json();
 }
 
+function venueInfo(venue) {
+  return venue?.fullName ? {
+    name: venue.fullName, city: venue.address?.city, country: venue.address?.country,
+  } : undefined;
+}
+
 function espnEntry(event) {
   const competition = event.competitions?.[0];
   const [home, away] = sides(competition);
@@ -90,7 +96,7 @@ function espnEntry(event) {
   const status = phases[competition.status?.type?.name];
   if (!Number.isFinite(kickoff) || !status) return null;
   return { espnId: String(event.id), home: competitorName(home), away: competitorName(away),
-    kickoff, competition: name, national: tracked === portugalId, status };
+    kickoff, competition: name, national: tracked === portugalId, status, venue: venueInfo(competition.venue ?? event.venue) };
 }
 
 export async function espnCalendar(fetcher, days, includeTeams = true) {
@@ -153,7 +159,7 @@ export function espnFixture(data, entry, teamId, playerId) {
     ?.roster?.find((row) => String(row.athlete?.id) === espnRonaldo && row.active !== false);
   const listed = ronaldo ? [{ player: { id: playerId } }] : [];
   return {
-    fixture: { id: entry.fixtureId, date: competition.date, venue: { name: data.gameInfo?.venue?.fullName },
+    fixture: { id: entry.fixtureId, date: competition.date, venue: venueInfo(data.gameInfo?.venue ?? competition.venue) ?? entry.venue,
       status: { short: status, ...clock(competition.status.displayClock) } },
     teams: { home: { id: translated(home), name: entry.home }, away: { id: translated(away), name: entry.away } },
     league: { name: entry.competition },

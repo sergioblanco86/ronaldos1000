@@ -42,7 +42,7 @@ export function upcomingFixtures(matches, now) {
     )
     .sort((a, b) => a.kickoff - b.kickoff)
     .slice(0, 2)
-    .map(({ home, away, kickoff, competition, source, ronaldoListed, ronaldoRole }) => ({
-      home, away, kickoff, competition, source, ronaldoListed: ronaldoListed === true, ronaldoRole,
+    .map(({ home, away, kickoff, competition, source, ronaldoListed, ronaldoRole, venue }) => ({
+      home, away, kickoff, competition, source, venue, ronaldoListed: ronaldoListed === true, ronaldoRole,
     }));
 }

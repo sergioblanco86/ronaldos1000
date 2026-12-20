@@ -148,6 +148,7 @@ export function toMatch(fixture, teamId, playerId, now) {
 
   return {
     id: meta.id, date: day, kickoff, competition, status,
+    venue: meta.venue?.name ? { name: meta.venue.name, city: meta.venue.city, country: meta.venue.country } : null,
     home: label(teams.home.name), away: label(teams.away.name),
     homeGoals: homeGoals ?? null, awayGoals: awayGoals ?? null,
     homePenalties: isShootout ? fixture.score?.penalty?.home ?? null : null,
@@ -412,7 +413,7 @@ function preferAlternate(alternate, primary) {
 }
 
 function linkMatch(match, id, apiId, entry) {
-  return { ...match, id, apiId, espnId: entry?.espnId ?? match.espnId,
+  return { ...match, venue: match.venue ?? entry?.venue, id, apiId, espnId: entry?.espnId ?? match.espnId,
     espnNational: entry?.national ?? entry?.espnNational ?? match.espnNational,
     fotmobId: entry?.fotmobId ?? match.fotmobId, fotmobPath: entry?.fotmobPath ?? match.fotmobPath,
     goals: match.goals.map((goal) => ({ ...goal, fixtureId: id })) };

@@ -229,12 +229,7 @@ function homeUrl({ demo = '', anchor = '' } = {}) {
 const rendered = new WeakMap();
 function updateSection(node, html) {
   if (rendered.get(node) === html) return;
-  const openBroadcasts = new Set([...node.querySelectorAll('[data-watch-panel][open]')]
-    .map((panel) => panel.dataset.watchPanel));
   node.innerHTML = html;
-  for (const panel of node.querySelectorAll('[data-watch-panel]')) {
-    if (openBroadcasts.has(panel.dataset.watchPanel)) panel.open = true;
-  }
   rendered.set(node, html);
 }
 
@@ -361,11 +356,12 @@ function scoreBox(match, state) {
         <span class="mono">${escape(match.minute ?? (match.kickoff && match.status === 'NS' ? formatTime(match.kickoff) : ''))}</span></div>
         <span class="match-competition">${escape(labelName(match.competition, lang))}</span></div>
       <div class="teams"><strong>${escape(opponentName(match.home))}</strong><span class="match-numeral">${escape(score)}</span><strong>${escape(opponentName(match.away))}</strong></div>
+      ${state.demo ? '' : venueLine(match)}
+      ${state.demo ? '' : broadcastPanel(match, state.country, 'ver-partido')}
       ${match.ronaldoListed ? `<p class="match-note">${lineupLabel(match)}</p>` : ''}
       ${match.homePenalties != null && match.awayPenalties != null ? `<p class="shootout">${t('penalties')} ${match.homePenalties}–${match.awayPenalties}</p>` : ''}
       ${message ? `<div class="match-event ${match.ronaldoReview ? 'review' : ''}"><strong>${escape(message)}</strong><p>${subtext}</p></div>` : ''}
       ${isObservation ? `<p class="match-note">${t('inPlaySnapshot')}</p>` : ''}
-      ${state.demo ? '' : broadcastPanel(match, state.country, 'ver-partido')}
       <div class="match-links">${linkTo(match.source, isObservation ? t('openLive') : t('scoreSource'), 'external-light')}</div>
     </div>
   </section>`;
@@ -404,47 +400,116 @@ function renderMatchSection(state) {
     ? `<details class="home-match-widget"><summary>${t('viewSofa')}</summary>${widget}</details>` : '');
 }
 
+const matchIcons = {
+  stadium: 'M3 9v7c0 2 4 4 9 4s9-2 9-4V9m-18 0c0-2 4-4 9-4s9 2 9 4-4 4-9 4-9-2-9-4Zm5 4v6m8-6v6',
+  pin: 'M12 21s7-5.3 7-11a7 7 0 1 0-14 0c0 5.7 7 11 7 11Zm0-11h.01',
+  signal: 'M5 5a10 10 0 0 0 0 14M19 5a10 10 0 0 1 0 14M8 8a6 6 0 0 0 0 8m8-8a6 6 0 0 1 0 8m-4-4h.01',
+  video: 'M3 7a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Zm7 2 5 3-5 3Z',
+  tv: 'M3 5h18v12H3Zm5 16h8',
+  down: 'm6 9 6 6 6-6',
+  external: 'M6 18 18 6m-9 0h9v9',
+  guide: 'M4 5h16v14H4Zm4 5h8m-8 4h5',
+  close: 'm6 6 12 12M18 6 6 18',
+  check: 'm5 12 4 4L19 6',
+};
+
+function matchIcon(name) {
+  return `<svg class="match-icon" viewBox="0 0 24 24" aria-hidden="true" fill="none"
+    stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="${matchIcons[name]}"/></svg>`;
+}
+
+function venueLine({ venue }) {
+  const name = venue?.names?.[lang] ?? venue?.name ?? t('venuePending');
+  const city = venue?.city === 'Riyadh' && lang === 'es' ? 'Riad' : venue?.city;
+  const countryCode = venue?.country;
+  const country = /^[A-Z]{2}$/.test(countryCode ?? '') ? countryNames.of(countryCode) : countryCode;
+  const place = [city, country && city !== country ? country : null].filter(Boolean).join(', ');
+  return `<div class="match-venue">
+    <span class="venue-name">${matchIcon('stadium')}<span>${escape(name)}</span></span>
+    ${place ? `<span class="venue-place">${matchIcon('pin')}<span>${escape(place)}</span></span>` : ''}
+  </div>`;
+}
+
+const watchLabel = (country) => country ? countryNames.of(country) : t('watchOtherCountry');
+
 function broadcastPanel(match, detectedCountry, id = '') {
   if (!match.broadcast) return '';
   const { countries, directory, guide } = match.broadcast;
-  const markets = Object.keys(countries).sort((a, b) => countryNames.of(a).localeCompare(countryNames.of(b), locale));
+  const markets = Object.keys(countries).sort((a, b) => watchLabel(a).localeCompare(watchLabel(b), locale));
   const region = selectedWatchCountry ?? detectedCountry;
   const selected = markets.includes(region) ? region : '';
   const entries = (stations) => stations.length ? `<ul class="broadcast-list">${stations.map(({ name, url, type }) => {
+    let destination;
+    try { destination = new URL(url); } catch { return ''; }
+    if (destination.protocol !== 'https:') return '';
     const category = type === 'youtube' ? 'YouTube' : t(type === 'tv' ? 'broadcastTv' : 'broadcastStream');
-    return `<li>${linkTo(url, name, 'broadcast-link')}<span>${escape(category)}</span></li>`;
+    return `<li><a class="broadcast-link" href="${escape(destination.href)}" target="_blank" rel="noopener noreferrer">
+      <span class="broadcast-symbol">${matchIcon(type === 'tv' ? 'tv' : 'video')}</span>
+      <span class="broadcast-station"><strong>${escape(name)}</strong><span>${escape(category)}</span></span>
+      <span class="broadcast-action">${t('watchAction')}${matchIcon('external')}</span>
+    </a></li>`;
   }).join('')}</ul>` : `<p class="broadcast-empty">${t('watchUnconfirmed')}</p>`;
+  const guides = [linkTo(guide, t('watchGuide'), 'broadcast-guide'), linkTo(directory, t('watchDirectory'), 'broadcast-guide')].filter(Boolean);
   const key = [match.home, match.away, match.kickoff].join('|');
-  return `<details ${id ? `id="${id}" tabindex="-1"` : ''} class="broadcast-panel" data-watch-panel="${escape(key)}">
-    <summary>${t('watch')}</summary>
-    <div class="broadcast-body">
-      ${markets.length ? `<label class="broadcast-country"><span>${t('watchCountry')}</span>
-        <select data-watch-country><option value="">${t('watchOtherCountry')}</option>
-        ${markets.map((market) => `<option value="${market}"${selected === market ? ' selected' : ''}>${escape(countryNames.of(market))}</option>`).join('')}</select></label>` : ''}
-      ${[...markets, ''].map((market) => `<div data-watch-market="${market}"${market === selected ? '' : ' hidden'}>${entries(countries[market] ?? [])}</div>`).join('')}
-      ${linkTo(guide, t('watchGuide'), 'broadcast-guide')}
-      ${linkTo(directory, t('watchDirectory'), 'broadcast-guide')}
-    </div>
-  </details>`;
+  return `<div ${id ? `id="${id}" tabindex="-1"` : ''} class="broadcast-panel${markets.length ? '' : ' broadcast-pending'}" data-watch-panel="${escape(key)}">
+    ${markets.length ? `<div class="broadcast-heading"><span>${matchIcon('signal')}${t('watch')}</span>
+      <button type="button" class="broadcast-country" data-watch-country="${selected}" aria-haspopup="dialog">
+        <span class="sr-only">${t('watchCountry')} </span><span data-watch-label>${escape(watchLabel(selected))}</span>${matchIcon('down')}
+      </button></div>` : ''}
+    ${[...markets, ''].map((market) => `<div data-watch-market="${market}"${market === selected ? '' : ' hidden'}>${entries(countries[market] ?? [])}</div>`).join('')}
+    ${guides.length ? `<div class="broadcast-guides">${matchIcon('guide')}${guides.join('')}</div>` : ''}
+  </div>`;
 }
 
-main.addEventListener('change', (event) => {
-  const select = event.target.closest('[data-watch-country]');
-  if (!select) return;
-  selectedWatchCountry = select.value;
-  try { localStorage.setItem('broadcast-country', selectedWatchCountry); } catch {}
-  for (const picker of main.querySelectorAll('[data-watch-country]')) {
-    picker.value = [...picker.options].some((option) => option.value === selectedWatchCountry) ? selectedWatchCountry : '';
-    for (const market of picker.closest('[data-watch-panel]').querySelectorAll('[data-watch-market]')) {
-      market.hidden = market.dataset.watchMarket !== picker.value;
-    }
+let countryDialog;
+let countryOpener;
+
+function openWatchCountry(opener) {
+  const panel = opener.closest('[data-watch-panel]');
+  const markets = [...panel.querySelectorAll('[data-watch-market]')].map(({ dataset }) => dataset.watchMarket);
+  const selected = opener.dataset.watchCountry;
+  if (!countryDialog) {
+    countryDialog = document.createElement('dialog');
+    countryDialog.className = 'broadcast-dialog';
+    countryDialog.setAttribute('aria-labelledby', 'broadcast-country-title');
+    document.body.append(countryDialog);
+    countryDialog.addEventListener('close', () => {
+      const panels = [...main.querySelectorAll('[data-watch-panel]')];
+      panels.find((item) => item.dataset.watchPanel === countryOpener)?.querySelector('[data-watch-country]')?.focus();
+    });
+    countryDialog.addEventListener('click', (event) => {
+      if (event.target === countryDialog || event.target.closest('[data-watch-close]')) {
+        countryDialog.close();
+        return;
+      }
+      const option = event.target.closest('[data-watch-choice]');
+      if (!option) return;
+      selectedWatchCountry = option.dataset.watchChoice;
+      try { localStorage.setItem('broadcast-country', selectedWatchCountry); } catch {}
+      for (const picker of main.querySelectorAll('[data-watch-country]')) {
+        const options = [...picker.closest('[data-watch-panel]').querySelectorAll('[data-watch-market]')];
+        const active = options.some((market) => market.dataset.watchMarket === selectedWatchCountry) ? selectedWatchCountry : '';
+        picker.dataset.watchCountry = active;
+        picker.querySelector('[data-watch-label]').textContent = watchLabel(active);
+        for (const market of options) market.hidden = market.dataset.watchMarket !== active;
+      }
+      countryDialog.close();
+    });
   }
-});
+  countryOpener = panel.dataset.watchPanel;
+  countryDialog.innerHTML = `<div class="broadcast-dialog-inner">
+    <div class="broadcast-dialog-header"><h2 id="broadcast-country-title">${t('watchCountry')}</h2>
+      <button type="button" data-watch-close aria-label="${escape(t('watchClose'))}">${matchIcon('close')}</button></div>
+    <ul>${markets.map((market) => `<li><button type="button" data-watch-choice="${market}" ${market === selected ? 'aria-current="true" autofocus' : ''}>
+      ${escape(watchLabel(market))}${market === selected ? matchIcon('check') : ''}
+    </button></li>`).join('')}</ul>
+  </div>`;
+  countryDialog.showModal();
+}
 
 main.addEventListener('click', (event) => {
-  if (!event.target.closest('a[href="#ver-partido"]')) return;
-  const panel = document.querySelector('#ver-partido');
-  if (panel) panel.open = true;
+  const opener = event.target.closest('[data-watch-country]');
+  if (opener) openWatchCountry(opener);
 });
 
 function renderUpcoming(matches, country) {
@@ -456,6 +521,7 @@ function renderUpcoming(matches, country) {
         <p class="label">${escape(shotName(competition))}</p>
         <time class="fixture-time mono" datetime="${date.toISOString()}">${info([fixtureDateFormat.format(date), fixtureTimeFormat.format(date)])}</time>
         <h3>${escape(opponentName(home))} <span>vs.</span> ${escape(opponentName(away))}</h3>
+        ${venueLine(match)}
       </div>
       <div class="fixture-footer">
         <span class="fixture-status${ronaldoListed ? ' is-listed' : ''}">
