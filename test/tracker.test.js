@@ -8,6 +8,7 @@ import { archiveGoals, baseline, mergeGoals, queryGoals } from '../server/archiv
 import { pendingMatch, upcomingFixtures } from '../server/calendar.js';
 import { ApiFootball, MatchFeed, isOfficialFixture, summarizeMatches, toMatch } from '../server/football.js';
 import { openStore } from '../server/store.js';
+import { verifiedSecondHalfClock } from '../server/flashscore.js';
 
 const teamId = 101;
 const opponentId = 102;
@@ -493,4 +494,21 @@ test('la Supercopa se actualiza desde FotMob cuando ESPN no cubre el partido', a
   assert.equal(match.homePenalties, 5);
   assert.equal(match.goals.length, 1);
   assert.equal(match.goals[0].provisional, false);
+});
+
+
+test('solo calcula el minuto desde el inicio del segundo tiempo del partido correcto', async () => {
+  const entry = { home: 'Al Nassr FC', away: 'Al Kholood', kickoff: Date.parse('2026-12-20T16:00:00Z') };
+  const now = Date.parse('2026-12-20T17:13:29Z');
+  const game = {
+    event_id_c: 'SO689WUH', eventStageId: 13, eventStageStartTime: Date.parse('2026-12-20T17:04:42Z') / 1000,
+    participantsData: { home: [{ name: 'Al Nassr' }], away: [{ name: 'Al Kholood' }] },
+  };
+  const fetcher = async () => new Response(`<script>window.environment = ${JSON.stringify(game)};</script>`);
+  assert.equal((await verifiedSecondHalfClock(fetcher, entry, now))?.elapsed, 54);
+  game.eventStageId = 38;
+  assert.equal(await verifiedSecondHalfClock(fetcher, entry, now), null);
+  game.eventStageId = 13;
+  game.eventStageStartTime = (now + 1_000) / 1000;
+  assert.equal(await verifiedSecondHalfClock(fetcher, entry, now), null);
 });
