@@ -81,6 +81,26 @@ function isGoal(event) {
   return event.type === 'goal' && ['normal goal', 'penalty', 'own goal'].includes(event.detail);
 }
 
+const incidentTitles = {
+  'yellow card': 'Tarjeta amarilla', 'red card': 'Tarjeta roja',
+  'second yellow card': 'Segunda amarilla', substitution: 'Sustitución',
+};
+function incidentTitle(event) {
+  if (event.type === 'card') return incidentTitles[event.detail];
+  if (event.type === 'subst') return incidentTitles.substitution;
+  return null;
+}
+
+function phaseEvents(status) {
+  if (!liveStatuses.has(status) && !finalStatuses.has(status)) return [];
+  const phases = [{ minute: '0′', title: 'Inicio del partido' }];
+  if (status === 'HT') phases.unshift({ minute: '45′', title: 'Descanso' });
+  if (['2H', 'ET', 'BT', 'P', 'FT', 'AET', 'PEN'].includes(status)) {
+    phases.unshift({ minute: '46′', title: 'Inicio del segundo tiempo' });
+  }
+  return phases;
+}
+
 function reconcileEvents(input, playerId, teamId) {
   const events = [];
   const goals = [];
@@ -103,6 +123,8 @@ function reconcileEvents(input, playerId, teamId) {
         ronaldoReview = !cancellation && !confirmation;
       }
       events.push({ ...event, decision: cancellation ? 'cancelled' : confirmation ? 'confirmed' : 'review' });
+    } else if (incidentTitle(event) && event.minute && event.player) {
+      events.push(event);
     }
   }
   return { events, goals, ronaldoReview };
@@ -146,6 +168,18 @@ export function toMatch(fixture, teamId, playerId, now) {
     lineup?.substitutes?.some(listed) ? 'bench' : null;
   const ronaldoListed = Boolean(ronaldoRole);
 
+  const timeline = [...events.filter((event) => event.decision !== 'shootout').reverse().map((event) => ({
+    minute: event.minute, player: event.player,
+    ronaldo: isGoal(event) && event.playerId === playerId && event.teamId === teamId && event.detail !== 'own goal',
+    title: incidentTitle(event) || (event.type === 'var' ? {
+      cancelled: 'Gol anulado por el VAR', confirmed: 'Gol confirmado por el VAR', review: 'Revisión del VAR',
+    }[event.decision] : event.decision === 'cancelled' ? 'Gol anulado' :
+      event.decision === 'review' ? 'Gol en revisión' : event.detail === 'own goal' ? 'Autogol' :
+        event.detail === 'penalty' ? 'Gol de penal' : 'Gol'),
+    pending: event.decision === 'review',
+  })), ...phaseEvents(status)].sort((a, b) => minuteValue(b.minute) - minuteValue(a.minute));
+  if (finalStatuses.has(status)) timeline.unshift({ minute: null, title: 'Final del partido' });
+
   return {
     id: meta.id, date: day, kickoff, competition, status,
     venue: meta.venue?.name ? { name: meta.venue.name, city: meta.venue.city, country: meta.venue.country } : null,
@@ -164,16 +198,7 @@ export function toMatch(fixture, teamId, playerId, now) {
       description: goal.assist ? `Gol de Cristiano Ronaldo con asistencia de ${goal.assist}.` : null,
       source: PROVIDER, fixtureId: meta.id, provisional: !finalStatuses.has(status),
     })),
-    events: events.filter((event) => event.decision !== 'shootout').map((event) => ({
-      minute: event.minute, player: event.player,
-      ronaldo: event.playerId === playerId && event.teamId === teamId && event.detail !== 'own goal',
-      title: event.type === 'var' ? {
-        cancelled: 'Gol anulado por el VAR', confirmed: 'Gol confirmado por el VAR', review: 'Revisión del VAR',
-      }[event.decision] : event.decision === 'cancelled' ? 'Gol anulado' :
-        event.decision === 'review' ? 'Gol en revisión' : event.detail === 'own goal' ? 'Autogol' :
-          event.detail === 'penalty' ? 'Gol de penal' : 'Gol',
-      pending: event.decision === 'review',
-    })).reverse(),
+    events: timeline,
   };
 }
 
@@ -190,6 +215,7 @@ export class ApiFootball {
     this.lastRequestAt = 0;
     this.teamId = boundedEnv(env, 'API_FOOTBALL_TEAM_ID', null, 1);
     this.playerId = boundedEnv(env, 'API_FOOTBALL_PLAYER_ID', 874, 1);
+    this.primaryDelay = boundedEnv(env, 'API_FOOTBALL_LIVE_SECONDS', 180, 60) * 1_000;
     this.overrideSeason = boundedEnv(env, 'API_FOOTBALL_SEASON', null, 2002);
   }
 
@@ -296,7 +322,10 @@ export class ApiFootball {
       const previous = known.get(id);
       const apiId = previous?.apiId ?? (id > 0 ? id : null);
       let primary;
-      if (apiId) {
+      let lastPrimaryAt = previous?.lastPrimaryAt ?? 0;
+      const hasBackup = previous?.espnId || previous?.fotmobPath;
+      if (apiId && (!hasBackup || now - lastPrimaryAt >= this.primaryDelay || !liveStatuses.has(previous.status))) {
+        lastPrimaryAt = now;
         try {
           await this.resolveTeam();
           const fixtures = await this.get('/fixtures', { id: apiId });
@@ -320,7 +349,7 @@ export class ApiFootball {
       let alternate;
       if (needBackup) {
         try {
-          if (!entry && (primary ?? previous)) {
+          if (!entry && !previous?.fotmobPath && (primary ?? previous)) {
             const fixture = primary ?? previous;
             const day = riyadhDate(fixture.kickoff);
             const entries = await espnCalendar(this.fetcher, [day, dayAfter(day, -1)], false);
@@ -376,7 +405,7 @@ export class ApiFootball {
       if (alternate?.ronaldoListed && !match.ronaldoListed) {
         match = { ...match, ronaldoListed: true, ronaldoRole: alternate.ronaldoRole };
       }
-      matches.push(linkMatch(match, id, apiId, { ...previous, ...entry }));
+      matches.push(linkMatch({ ...match, lastPrimaryAt }, id, apiId, { ...previous, ...entry }));
     }
     if (!matches.length && error) throw error;
     return matches;
@@ -439,6 +468,7 @@ export class MatchFeed {
     this.provider = provider;
     this.snapshot = store.get();
     this.liveDelay = boundedEnv(env, 'API_FOOTBALL_LIVE_SECONDS', 180, 60) * 1_000;
+    this.backupDelay = boundedEnv(env, 'BACKUP_LIVE_SECONDS', 30, 30) * 1_000;
     this.scheduleDelay = boundedEnv(env, 'API_FOOTBALL_FIXTURES_REFRESH_MINUTES', 180, 5) * 60_000;
     this.failure = null;
     this.failures = 0;
@@ -446,6 +476,7 @@ export class MatchFeed {
     this.running = false;
     this.lastSchedule = this.snapshot.lastSchedule ?? 0;
     this.lastBackupCalendar = this.snapshot.lastBackupCalendar ?? 0;
+    this.lastScheduleAttempt = this.snapshot.lastScheduleAttempt ?? 0;
   }
 
   start() {
@@ -484,17 +515,20 @@ export class MatchFeed {
       (['NS', 'TBD'].includes(match.status) && match.kickoff - now <= 40 * 60_000 &&
         match.kickoff - now >= -4 * 3_600_000) ||
       (finalStatuses.has(match.status) && !match.complete && now - match.kickoff < DAY));
-    const delay = recent ? this.liveDelay : Math.min(5 * 60_000, this.scheduleDelay);
+    const liveBackup = this.snapshot.matches.some((match) =>
+      liveStatuses.has(match.status) && (match.espnId || match.fotmobPath));
+    const delay = liveBackup ? this.backupDelay : recent ? this.liveDelay : Math.min(5 * 60_000, this.scheduleDelay);
     const backoff = this.failures ? Math.min(30 * 60_000, 60_000 * 2 ** Math.min(this.failures, 5)) : 0;
     return Math.max(delay, recent ? Math.min(backoff, 5 * 60_000) : backoff);
   }
 
   async sync(now) {
     const matches = new Map(this.snapshot.matches.map((match) => [match.id, match]));
+    const intervalFor = (match) => match.espnId || match.fotmobPath ? this.backupDelay : this.liveDelay;
     const urgentIds = trackedKickoffs.filter(({ fixtureId, kickoff }) => {
       if (!fixtureId || !nearKickoff(kickoff, now)) return false;
       const match = matches.get(fixtureId);
-      return !match || (liveStatuses.has(match.status) || match.status === 'NS') && shouldFetch(match, now, this.liveDelay);
+      return !match || (liveStatuses.has(match.status) || match.status === 'NS') && shouldFetch(match, now, intervalFor(match));
     }).map(({ fixtureId }) => fixtureId);
     let error;
     let updated = false;
@@ -517,11 +551,13 @@ export class MatchFeed {
     }
     const waitingForMatch = trackedKickoffs.some(({ fixtureId, kickoff }) => nearKickoff(kickoff, now) &&
       !(fixtureId ? matches.has(fixtureId) : [...matches.values()].some((match) => Math.abs(match.kickoff - kickoff) < 30 * 60_000)));
-    const refreshCalendar = !this.lastSchedule || now - this.lastSchedule >= this.scheduleDelay ||
-      riyadhDate(now) !== riyadhDate(this.lastSchedule) || waitingForMatch;
+    const refreshCalendar = now - this.lastScheduleAttempt >= 5 * 60_000 &&
+      (!this.lastSchedule || now - this.lastSchedule >= this.scheduleDelay ||
+       riyadhDate(now) !== riyadhDate(this.lastSchedule) || waitingForMatch);
     let calendarDay = this.snapshot.calendarDay;
     let lastSchedule = this.lastSchedule;
     if (refreshCalendar) {
+      this.lastScheduleAttempt = now;
       const calendar = await this.provider.fixtures(now, calendarDay).catch((failure) => ({
         fixtures: [], calendarDay, available: false, todayRead: false, error: failure,
       }));
@@ -574,7 +610,7 @@ export class MatchFeed {
       }
     }
     const due = [...matches.values()].filter((match) =>
-      !urgentIds.includes(match.id) && shouldFetch(match, now, this.liveDelay),
+      !urgentIds.includes(match.id) && shouldFetch(match, now, intervalFor(match)),
     );
     const isCurrent = (match) => liveStatuses.has(match.status) || nearKickoff(match.kickoff, now);
     const ids = due.sort((a, b) => Number(isCurrent(b)) - Number(isCurrent(a)) ||
@@ -594,7 +630,8 @@ export class MatchFeed {
       }
     }
     if (updated) {
-      const snapshot = { matches: [...matches.values()], lastSync: now, calendarDay, lastSchedule, lastBackupCalendar };
+      const snapshot = { matches: [...matches.values()], lastSync: now, calendarDay, lastSchedule, lastBackupCalendar,
+        lastScheduleAttempt: this.lastScheduleAttempt };
       await this.store.save(snapshot);
       this.snapshot = snapshot;
       this.lastSchedule = lastSchedule;

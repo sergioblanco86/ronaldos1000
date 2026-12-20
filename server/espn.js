@@ -132,7 +132,16 @@ export function espnFixture(data, entry, teamId, playerId) {
   const events = [];
   let validEvents = Array.isArray(data.keyEvents);
   for (const play of data.keyEvents ?? []) {
-    if (!play.scoringPlay) continue;
+    if (!play.scoringPlay) {
+      const detail = normalize(play.type?.text);
+      const time = clock(play.clock?.displayValue);
+      const names = play.participants?.map(({ athlete }) => athlete?.displayName).filter(Boolean);
+      const card = ['yellow card', 'red card', 'second yellow card'].includes(detail);
+      if (names?.length && Number.isInteger(time.elapsed) && (card || detail === 'substitution')) {
+        events.push({ type: card ? 'Card' : 'Subst', detail, time, player: { name: names.join(' / ') } });
+      }
+      continue;
+    }
     const kind = normalize(play.type?.text);
     if (kind.includes('shootout') || play.period?.number >= 5) continue;
     const athlete = play.participants?.[0]?.athlete;
@@ -154,7 +163,7 @@ export function espnFixture(data, entry, teamId, playerId) {
   if (['P', 'PEN'].includes(status) && (![home, away].every((side) => numeric(side.shootoutScore) !== null))) return null;
   const score = { extratime: goals, penalty: { home: numeric(home.shootoutScore), away: numeric(away.shootoutScore) } };
   const consistent = validEvents && [home, away].every((side) =>
-    goals[side.homeAway] === events.filter((event) => event.team.id === translated(side)).length);
+    goals[side.homeAway] === events.filter((event) => event.type === 'Goal' && event.team.id === translated(side)).length);
   const ronaldo = data.rosters?.find((roster) => teamID(roster.team) === tracked)
     ?.roster?.find((row) => String(row.athlete?.id) === espnRonaldo && row.active !== false);
   const listed = ronaldo ? [{ player: { id: playerId } }] : [];

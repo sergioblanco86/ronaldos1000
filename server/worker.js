@@ -33,10 +33,10 @@ export class MatchTracker extends DurableObject {
     const now = Date.now();
     if (this.feed.provider && version && version !== this.deployedVersion) {
       this.deployedVersion = version;
-      if (!this.feed.lastBackupCalendar || this.feed.failures || this.feed.state(now).stale) await this.scheduleRefresh(now);
+      if (!this.feed.lastBackupCalendar || this.feed.failures || this.feed.state(now).liveMatch) await this.scheduleRefresh(now);
       await this.ctx.storage.put('deployedVersion', version);
     }
-    if (this.feed.provider && (this.nextRefresh === null || now - this.nextRefresh >= 30_000)) {
+    if (this.feed.provider && (this.nextRefresh === null || now >= this.nextRefresh)) {
       this.ctx.waitUntil(this.refreshFeed());
     }
     return this.feed.state(now);

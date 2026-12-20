@@ -9,6 +9,16 @@ const cupPath = '/leagues/10074/matches/super-cup';
 const phases = { FT: 'FT', AET: 'AET', PEN: 'PEN', AP: 'PEN', HT: 'HT', PP: 'PST', CAN: 'CANC' };
 const shotTags = { RightFoot: 'Derecha', LeftFoot: 'Izquierda', Header: 'Cabeza' };
 
+const cardDetails = { Yellow: 'Yellow Card', Red: 'Red Card', YellowRed: 'Second Yellow Card' };
+
+function fotmobIncident(event) {
+  if (event.type === 'Card' && cardDetails[event.card]) {
+    return { type: 'Card', detail: cardDetails[event.card], player: { name: event.player?.name } };
+  }
+  const names = event.type === 'Substitution' && event.swap?.map(({ name }) => name).filter(Boolean);
+  return names?.length ? { type: 'Subst', player: { name: names.join(' / ') } } : null;
+}
+
 export function fotmobSource(path) {
   const result = /^\/matches\/[a-z0-9-]+\/[a-z0-9]+(?:#\d+)?$/.test(path ?? '') ? new URL(path, origin) : null;
   return result?.href;
@@ -73,6 +83,13 @@ export async function fotmobFixture(fetcher, entry, teamId, playerId) {
   const goals = status === 'NS' ? { home: null, away: null } : { home: home.score, away: away.score };
   const complete = Array.isArray(matchEvents) && [home, away].every((team) =>
     Number.isInteger(team.score) && events.filter((event) => event.team.id === translate(team)).length === team.score);
+  const incidents = (matchEvents ?? []).flatMap((event) => {
+    const incident = fotmobIncident(event);
+    return incident && Number.isInteger(event.time) ?
+      [{ ...incident, time: { elapsed: event.time, extra: event.overloadTime } }] : [];
+  });
+  const timeline = [...events, ...incidents].sort((a, b) => a.time.elapsed - b.time.elapsed ||
+    (a.time.extra ?? 0) - (b.time.extra ?? 0));
   const layout = content?.lineup;
   const lineup = layout?.lineupType === 'standard' && layout[`${trackedSide}Team`];
   const player = (row) => row.id === ronaldoId;
@@ -84,7 +101,7 @@ export async function fotmobFixture(fetcher, entry, teamId, playerId) {
     fixture: { id: entry.id, date: new Date(kickoff).toISOString(), venue,
       status: { short: status, elapsed: Number.isInteger(elapsed) ? elapsed : null } },
     teams: { home: { id: translate(home), name: home.name }, away: { id: translate(away), name: away.name } },
-    league: { name: competition }, goals, events: complete ? events : undefined,
+    league: { name: competition }, goals, events: complete ? timeline : undefined,
     score: status === 'PEN' ? { extratime: goals, penalty: {
       home: penalties?.[0] ?? penalties?.home ?? null, away: penalties?.[1] ?? penalties?.away ?? null,
     } } : undefined,

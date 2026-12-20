@@ -852,7 +852,7 @@ function loadStatus() {
       }
     }
     initialized = true;
-    return state.health === 'archive' ? 60_000 : state.liveMatch || state.pendingMatch || state.health === 'connecting' ? 20_000 : 45_000;
+    return state.health === 'archive' ? 60_000 : state.liveMatch || state.pendingMatch || state.health === 'connecting' ? 10_000 : 45_000;
   }
 
   async function tick() {
