@@ -62,6 +62,7 @@ const copy = {
   confirm: ['Confirmar gol', 'Confirm goal', 'Confirmar golo'],
   live: ['En directo', 'Live', 'Em direto'],
   snapshot: ['Última lectura', 'Latest update', 'Última atualização'],
+  halfTime: ['Descanso', 'Half-time', 'Intervalo'],
   fullTime: ['Finalizado', 'Full time', 'Terminado'],
   nextMatch: ['Próximo partido', 'Next match', 'Próximo jogo'],
   upcomingNav: ['Próximos', 'Upcoming', 'Próximos'],

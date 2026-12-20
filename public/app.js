@@ -174,7 +174,7 @@ function remaining(state) {
 
 function statusText(state) {
   if (state.liveMatch && state.health === 'connected') {
-    return ['live', t('inProgress')];
+    return ['live', t(state.liveMatch.status === 'HT' ? 'halfTime' : 'inProgress')];
   }
   if (state.liveMatch || state.health === 'degraded') return ['warn', t('delayed')];
   if (state.health === 'connecting') return ['neutral', t('connecting')];
