@@ -20,5 +20,18 @@
       ]
     },
     "directory": "https://www.livesoccertv.com/match/al-nassr-vs-al-kholood/4cy4jq"
+  },
+  {
+    "home": "Al Nassr",
+    "away": "Al Wasl",
+    "competition": "Champions de Asia Élite",
+    "kickoff": "2026-12-27T16:00:00Z",
+    "countries": {
+      "CO": [
+        { "name": "ESPN 3", "type": "tv", "url": "https://www.espn.com.co/programacion" },
+        { "name": "Disney+ Premium", "type": "stream", "url": "https://www.disneyplus.com/es-co" }
+      ]
+    },
+    "directory": "https://www.livesoccertv.com/es/match/al-wasl-vs-al-nassr/6s5lo"
   }
 ]

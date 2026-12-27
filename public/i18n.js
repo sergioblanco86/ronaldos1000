@@ -52,6 +52,7 @@ const copy = {
   venuePending: ['Estadio por confirmar', 'Venue to be confirmed', 'Estádio por confirmar'],
   watchCountry: ['País de transmisión', 'Broadcast country', 'País da transmissão'],
   watchOtherCountry: ['Otro país', 'Other country', 'Outro país'],
+  watchUnlisted: ['La guía local aún no publica canales para este partido.', 'Local TV listings haven’t published channels for this match yet.', 'O guia local ainda não publicou canais para este jogo.'],
   watchUnconfirmed: ['Canales del partido por confirmar.', 'Match broadcasters are yet to be confirmed.', 'Canais do jogo por confirmar.'],
   watchDirectory: ['Guía por país', 'TV listings by country', 'Guia por país'],
   watchGuide: ['Guía oficial de la competición', 'Official competition TV guide', 'Guia oficial da competição'],

@@ -130,3 +130,30 @@ test('publica transmisiones del partido exacto por país y guías para los próx
   assert.deepEqual(upcoming.broadcast.countries, {});
   assert.match(upcoming.broadcast.guide, /spl\.com\.sa/);
 });
+
+test('las guías por país enriquecen solo el partido y la competición correspondientes', async () => {
+  const { loadBroadcastGuides, withBroadcasts } = await import('../server/broadcasts.js');
+  const utcTime = '2027-01-01T16:30:00.000Z';
+  const now = Date.parse('2026-12-27T16:40:00Z');
+  const match = { home: 'Al Nassr', away: 'Al-Hilal FC', competition: 'Liga saudí', kickoff: Date.parse(utcTime) };
+  const fixture = {
+    utcTime, home: { name: 'Al Nassr FC' }, away: { name: 'Al Hilal' }, leagueName: 'Saudi Pro League',
+    channels: [{ name: 'FOX Sports 2' }, { name: 'Canal Local' }],
+  };
+  const fetcher = async (url) => {
+    const market = url.pathname.split('/').at(-1);
+    if (market === 'co') return new Response(null, { status: 503 });
+    const matches = market === 'us' ? [fixture] : [];
+    const props = { pageProps: { fallback: { [`tvguide-groups:${market}`]: { 20270101: [{ matches }] } } } };
+    return new Response(`<script id="__NEXT_DATA__">${JSON.stringify({ props })}</script>`);
+  };
+  const previous = { CO: { checkedAt: now - 60_000, days: ['20270101'], entries: [] } };
+  const listings = await loadBroadcastGuides(previous, now, fetcher);
+  const { broadcast } = withBroadcasts(match, listings);
+  assert.deepEqual(broadcast.countries.US.map(({ name }) => name), ['FOX Sports 2', 'Canal Local']);
+  assert.equal(broadcast.countries.US[1].url, undefined);
+  assert.equal(broadcast.countries.CO, undefined);
+  assert.match(broadcast.directories.CO, /tv-guide\/co$/);
+  assert.deepEqual(withBroadcasts({ ...match, competition: 'Supercopa saudí' }, listings).broadcast.countries, {});
+  assert.deepEqual(withBroadcasts({ ...match, kickoff: match.kickoff + 24 * 3_600_000 }, listings).broadcast.countries, {});
+});

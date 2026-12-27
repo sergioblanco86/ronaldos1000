@@ -25,7 +25,7 @@ export function fotmobSource(path) {
   return result?.href;
 }
 
-async function readMatchPage(fetcher, url) {
+export async function readFotmobPage(fetcher, url) {
   const response = await fetcher(new URL(url, origin), { cache: 'no-store', signal: AbortSignal.timeout(8_000) });
   if (!response.ok) throw new Error(`FotMob HTTP ${response.status}`);
   const source = await response.text();
@@ -61,7 +61,7 @@ function phase(status) {
 }
 
 export async function fotmobCup(fetcher) {
-  const data = await readMatchPage(fetcher, cupPath);
+  const data = await readFotmobPage(fetcher, cupPath);
   if (!Array.isArray(data?.fixtures?.allMatches)) throw new Error('FotMob no devolvió el calendario de la Supercopa.');
   return data.fixtures.allMatches.filter(({ home, away, status, id, pageUrl }) =>
     [home?.id, away?.id].some((team) => Number(team) === clubId) && /^\d+$/.test(id) &&
@@ -81,7 +81,7 @@ export async function fotmobFixture(fetcher, entry, teamId, playerId, now) {
       matchUrl.searchParams.set('live', String(Math.floor(now / 20_000)));
     }
   }
-  const { general, header, content } = matchUrl ? await readMatchPage(fetcher, matchUrl) : {};
+  const { general, header, content } = matchUrl ? await readFotmobPage(fetcher, matchUrl) : {};
   const kickoff = Date.parse(general?.matchTimeUTCDate);
   const [home, away] = header?.teams ?? [];
   const reportedPhase = header?.status && phase(header.status);

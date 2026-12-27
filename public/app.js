@@ -432,30 +432,41 @@ const watchLabel = (country) => country ? countryNames.of(country) : t('watchOth
 
 function broadcastPanel(match, detectedCountry, id = '') {
   if (!match.broadcast) return '';
-  const { countries, directory, guide } = match.broadcast;
-  const markets = Object.keys(countries).sort((a, b) => watchLabel(a).localeCompare(watchLabel(b), locale));
+  const { countries, directories = {}, directory, guide } = match.broadcast;
+  const hasListings = Object.keys(countries).length > 0;
+  const markets = [...new Set([...Object.keys(countries), ...Object.keys(directories)])]
+    .sort((a, b) => watchLabel(a).localeCompare(watchLabel(b), locale));
   const region = selectedWatchCountry ?? detectedCountry;
   const selected = markets.includes(region) ? region : '';
-  const entries = (stations) => stations.length ? `<ul class="broadcast-list">${stations.map(({ name, url, type }) => {
-    let destination;
-    try { destination = new URL(url); } catch { return ''; }
-    if (destination.protocol !== 'https:') return '';
-    const category = type === 'youtube' ? 'YouTube' : t(type === 'tv' ? 'broadcastTv' : 'broadcastStream');
-    return `<li><a class="broadcast-link" href="${escape(destination.href)}" target="_blank" rel="noopener noreferrer">
-      <span class="broadcast-symbol">${matchIcon(type === 'tv' ? 'tv' : 'video')}</span>
-      <span class="broadcast-station"><strong>${escape(name)}</strong><span>${escape(category)}</span></span>
-      <span class="broadcast-action">${t('watchAction')}${matchIcon('external')}</span>
-    </a></li>`;
-  }).join('')}</ul>` : `<p class="broadcast-empty">${t('watchUnconfirmed')}</p>`;
-  const guides = [linkTo(guide, t('watchGuide'), 'broadcast-guide'), linkTo(directory, t('watchDirectory'), 'broadcast-guide')].filter(Boolean);
+  const entries = (market) => {
+    const stations = countries[market] ?? [];
+    if (!stations.length) {
+      const message = directories[market] ? 'watchUnlisted' : 'watchUnconfirmed';
+      return `<p class="broadcast-empty">${t(message)}</p>`;
+    }
+    return `<ul class="broadcast-list">${stations.map(({ name, url, type }) => {
+      const destination = url?.startsWith('https://') ? url : null;
+      const category = type === 'youtube' ? 'YouTube' : t(type === 'tv' ? 'broadcastTv' : 'broadcastStream');
+      const details = `<span class="broadcast-symbol">${matchIcon(type === 'tv' ? 'tv' : 'video')}</span>
+        <span class="broadcast-station"><strong>${escape(name)}</strong><span>${escape(category)}</span></span>`;
+      return `<li>${destination ? `<a class="broadcast-link" href="${escape(destination)}" target="_blank" rel="noopener noreferrer">
+        ${details}<span class="broadcast-action">${t('watchAction')}${matchIcon('external')}</span>
+      </a>` : `<div class="broadcast-link">${details}</div>`}</li>`;
+    }).join('')}</ul>`;
+  };
+  const guideLinks = (market) => {
+    const links = [linkTo(guide, t('watchGuide'), 'broadcast-guide'),
+      linkTo(directory ?? directories[market], t('watchDirectory'), 'broadcast-guide')].filter(Boolean);
+    return links.length ? `<div class="broadcast-guides">${matchIcon('guide')}${links.join('')}</div>` : '';
+  };
   const key = [match.home, match.away, match.kickoff].join('|');
-  return `<div ${id ? `id="${id}" tabindex="-1"` : ''} class="broadcast-panel${markets.length ? '' : ' broadcast-pending'}" data-watch-panel="${escape(key)}">
-    ${markets.length ? `<div class="broadcast-heading"><span>${matchIcon('signal')}${t('watch')}</span>
+  return `<div ${id ? `id="${id}" tabindex="-1"` : ''} class="broadcast-panel${hasListings ? '' : ' broadcast-pending'}" data-watch-panel="${escape(key)}">
+    ${hasListings ? `<div class="broadcast-heading"><span>${matchIcon('signal')}${t('watch')}</span>
       <button type="button" class="broadcast-country" data-watch-country="${selected}" aria-haspopup="dialog">
         <span class="sr-only">${t('watchCountry')} </span><span data-watch-label>${escape(watchLabel(selected))}</span>${matchIcon('down')}
       </button></div>` : ''}
-    ${[...markets, ''].map((market) => `<div data-watch-market="${market}"${market === selected ? '' : ' hidden'}>${entries(countries[market] ?? [])}</div>`).join('')}
-    ${guides.length ? `<div class="broadcast-guides">${matchIcon('guide')}${guides.join('')}</div>` : ''}
+    ${hasListings ? [...markets, ''].map((market) => `<div data-watch-market="${market}"${market === selected ? '' : ' hidden'}>${entries(market)}${guideLinks(market)}</div>`).join('') :
+      entries(selected) + guideLinks(selected)}
   </div>`;
 }
 

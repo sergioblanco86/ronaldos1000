@@ -10,9 +10,8 @@ import { socialImageRoute } from './social-image.js';
 import { language, locales, message } from '../public/i18n.js';
 import matchObservations from '../data/match-observations.json' with { type: 'json' };
 
-const matchDetails = (match) => withBroadcasts(withVenue(match));
-
-function dataForRequest({ matches, health, lastSync, stale, country }) {
+function dataForRequest({ matches, health, lastSync, stale, country, broadcastGuides }) {
+  const matchDetails = (match) => withBroadcasts(withVenue(match), broadcastGuides);
   const now = Date.now();
   const available = new Map(matches.map((match) => [match.id, match]));
   for (const observed of matchObservations) {

@@ -2,6 +2,7 @@ import { DurableObject } from 'cloudflare:workers';
 import { initWasm } from '@resvg/resvg-wasm';
 import socialWasm from '@resvg/resvg-wasm/index_bg.wasm';
 import socialFont from './fonts/barlow-condensed-bold.bin';
+import { loadBroadcastGuides, tvGuideInterval } from './broadcasts.js';
 import { ApiFootball, MatchFeed } from './football.js';
 import { canonicalRedirect } from './seo.js';
 import { isSiteRoute, serveSite } from './site.js';
@@ -13,7 +14,7 @@ export class MatchTracker extends DurableObject {
   constructor(ctx, env) {
     super(ctx, env);
     ctx.blockConcurrencyWhile(async () => {
-      const saved = await ctx.storage.get(['snapshot', 'failures', 'deployedVersion']);
+      const saved = await ctx.storage.get(['snapshot', 'failures', 'deployedVersion', 'tvGuides']);
       const store = {
         get: () => saved.get('snapshot') ?? { matches: [], lastSync: null },
         save: (snapshot) => ctx.storage.put('snapshot', snapshot),
@@ -23,6 +24,7 @@ export class MatchTracker extends DurableObject {
       this.feed = new MatchFeed(store, provider, env);
       this.feed.failures = saved.get('failures') ?? 0;
       if (this.feed.failures) this.feed.failure = 'El proveedor no respondió correctamente.';
+      this.tvGuides = saved.get('tvGuides') ?? { checkedAt: 0, data: {} };
       this.deployedVersion = saved.get('deployedVersion');
       this.nextRefresh = await ctx.storage.getAlarm();
       if (key && this.nextRefresh === null) await this.scheduleRefresh(Date.now());
@@ -47,18 +49,41 @@ export class MatchTracker extends DurableObject {
       if (!this.feed.lastBackupCalendar || this.feed.failures || this.feed.state(now).liveMatch) await this.scheduleRefresh(now);
       await this.ctx.storage.put('deployedVersion', version);
     }
+    this.refreshTvIfDue(now);
     const state = this.feed.state(now);
     const live = state.liveMatch;
     const overdueLive = live && now - live.updatedAt >= 2 * (live.espnId || live.fotmobPath ?
       this.feed.backupDelay : this.feed.liveDelay);
     if (this.feed.provider && overdueLive && now - (this.lastRefreshStarted ?? 0) >= this.feed.backupDelay) {
       await this.refreshFeed();
-      return this.feed.state();
+      return { ...this.feed.state(), broadcastGuides: this.tvGuides.data };
     }
     if (this.feed.provider && (this.nextRefresh === null || now >= this.nextRefresh)) {
       this.ctx.waitUntil(this.refreshFeed());
     }
-    return state;
+    return { ...state, broadcastGuides: this.tvGuides.data };
+  }
+
+  notifyClients() {
+    for (const socket of this.ctx.getWebSockets()) {
+      if (socket.readyState === WebSocket.OPEN) {
+        try { socket.send('update'); } catch { socket.close(1011, 'Reconnect'); }
+      }
+    }
+  }
+
+  refreshTvIfDue(now) {
+    if (this.refreshingTv || now - this.tvGuides.checkedAt < tvGuideInterval) return;
+    this.refreshingTv = this.updateTv(now).finally(() => { this.refreshingTv = null; });
+    this.ctx.waitUntil(this.refreshingTv);
+  }
+
+  async updateTv(now) {
+    const data = await loadBroadcastGuides(this.tvGuides.data, now);
+    const snapshot = { checkedAt: now, data };
+    await this.ctx.storage.put('tvGuides', snapshot);
+    this.tvGuides = snapshot;
+    this.notifyClients();
   }
 
   async scheduleRefresh(at) {
@@ -73,16 +98,13 @@ export class MatchTracker extends DurableObject {
 
   async updateFeed() {
     this.lastRefreshStarted = Date.now();
+    this.refreshTvIfDue(this.lastRefreshStarted);
     const before = this.feed.state();
     try {
       await this.feed.refresh();
       const after = this.feed.state();
       if (before.lastSync !== after.lastSync || before.health !== after.health) {
-        for (const socket of this.ctx.getWebSockets()) {
-          if (socket.readyState === WebSocket.OPEN) {
-            try { socket.send('update'); } catch { socket.close(1011, 'Reconnect'); }
-          }
-        }
+        this.notifyClients();
       }
       await this.ctx.storage.put('failures', this.feed.failures);
     } finally {
