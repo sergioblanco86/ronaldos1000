@@ -164,16 +164,18 @@ export function espnFixture(data, entry, teamId, playerId) {
   const score = { extratime: goals, penalty: { home: numeric(home.shootoutScore), away: numeric(away.shootoutScore) } };
   const consistent = validEvents && [home, away].every((side) =>
     goals[side.homeAway] === events.filter((event) => event.type === 'Goal' && event.team.id === translated(side)).length);
-  const ronaldo = data.rosters?.find((roster) => teamID(roster.team) === tracked)
-    ?.roster?.find((row) => String(row.athlete?.id) === espnRonaldo && row.active !== false);
-  const listed = ronaldo ? [{ player: { id: playerId } }] : [];
+  const squad = data.rosters?.find((roster) => teamID(roster.team) === tracked)?.roster ?? [];
+  const player = (row) => ({ player: {
+    id: String(row.athlete?.id) === espnRonaldo ? playerId : -Number(row.athlete?.id) || null,
+  } });
+  const active = squad.filter((row) => row.active !== false);
   return {
     fixture: { id: entry.fixtureId, date: competition.date, venue: venueInfo(data.gameInfo?.venue ?? competition.venue) ?? entry.venue,
       status: { short: status, ...clock(competition.status.displayClock) } },
     teams: { home: { id: translated(home), name: entry.home }, away: { id: translated(away), name: entry.away } },
     league: { name: entry.competition },
     goals, score, events: consistent ? events : undefined,
-    lineups: [{ team: { id: teamId }, startXI: ronaldo?.starter ? listed : [],
-      substitutes: ronaldo && !ronaldo.starter ? listed : [] }],
+    lineups: [{ team: { id: teamId }, startXI: active.filter((row) => row.starter === true).map(player),
+      substitutes: active.filter((row) => row.starter === false).map(player) }],
   };
 }

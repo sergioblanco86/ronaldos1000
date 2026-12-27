@@ -164,9 +164,13 @@ export function toMatch(fixture, teamId, playerId, now) {
   const finalScore = side === 'home' ? [homeGoals, awayGoals] : [awayGoals, homeGoals];
   const lineup = fixture.lineups?.find(({ team }) => team?.id === teamId);
   const listed = (entry) => entry.player?.id === playerId;
-  const ronaldoRole = lineup?.startXI?.some(listed) ? 'starter' :
-    lineup?.substitutes?.some(listed) ? 'bench' : null;
-  const ronaldoListed = Boolean(ronaldoRole);
+  const starters = lineup?.startXI ?? [];
+  const substitutes = lineup?.substitutes ?? [];
+  const squadIds = [...starters, ...substitutes].map(({ player }) => player?.id);
+  const completeSquad = starters.length === 11 && substitutes.length > 0 &&
+    squadIds.every((id) => Number.isInteger(id) && id !== 0) && new Set(squadIds).size === squadIds.length;
+  const ronaldoRole = starters.some(listed) ? 'starter' : substitutes.some(listed) ? 'bench' : completeSquad ? 'out' : null;
+  const ronaldoListed = ronaldoRole === 'starter' || ronaldoRole === 'bench';
 
   const timeline = [...events.filter((event) => event.decision !== 'shootout').reverse().map((event) => ({
     minute: event.minute, player: event.player,
@@ -426,8 +430,10 @@ export class ApiFootball {
           })),
         };
       }
-      if (alternate?.ronaldoListed && !match.ronaldoListed) {
-        match = { ...match, ronaldoListed: true, ronaldoRole: alternate.ronaldoRole };
+      const lineup = [primary, alternate].find((candidate) => candidate?.ronaldoListed) ??
+        [match, primary, alternate, previous].find((candidate) => candidate?.ronaldoRole || candidate?.ronaldoListed);
+      if (lineup) {
+        match = { ...match, ronaldoListed: lineup.ronaldoListed, ronaldoRole: lineup.ronaldoRole };
       }
       const clockSuspect = alternate ? alternate.clockSuspect : previous?.clockSuspect;
       matches.push(linkMatch({ ...match, clockSuspect, lastPrimaryAt }, id, apiId, { ...previous, ...entry }));

@@ -124,8 +124,7 @@ export async function fotmobFixture(fetcher, entry, teamId, playerId, now) {
     (a.time.extra ?? 0) - (b.time.extra ?? 0));
   const layout = content?.lineup;
   const lineup = layout?.lineupType === 'standard' && layout[`${trackedSide}Team`];
-  const player = (row) => row.id === ronaldoId;
-  const listed = [{ player: { id: playerId } }];
+  const player = (row) => ({ player: { id: row.id === ronaldoId ? playerId : -Number(row.id) || null } });
   const elapsed = corroboratedClock?.elapsed ?? (clockSuspect ? null : Number.parseInt(header.status.liveTime?.short, 10));
   const penalties = matchEvents?.findLast((event) => event.isPenaltyShootoutEvent)?.penShootoutScore;
   const venue = content?.matchFacts?.infoBox?.Stadium;
@@ -140,7 +139,7 @@ export async function fotmobFixture(fetcher, entry, teamId, playerId, now) {
     score: status === 'PEN' ? { extratime: goals, penalty: {
       home: penalties?.[0] ?? penalties?.home ?? null, away: penalties?.[1] ?? penalties?.away ?? null,
     } } : undefined,
-    lineups: [{ team: { id: teamId }, startXI: lineup?.starters?.some(player) ? listed : [],
-      substitutes: lineup?.subs?.some(player) ? listed : [] }],
+    lineups: [{ team: { id: teamId }, startXI: lineup?.starters?.map(player) ?? [],
+      substitutes: lineup?.subs?.map(player) ?? [] }],
   };
 }

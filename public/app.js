@@ -282,7 +282,7 @@ function heroMatch(state) {
   return `<aside class="stadium-match" aria-label="${escape(label)}" aria-live="polite">
     <div class="stadium-match-status"><span class="match-live-label" data-tone="${tone}">${escape(label)}</span><span class="mono">${escape(match.minute)}</span></div>
     <div class="stadium-teams"><span>${escape(opponentName(match.home))}</span><strong>${escape(score)}</strong><span>${escape(opponentName(match.away))}</span></div>
-    ${match.ronaldoListed ? `<p class="stadium-event">${lineupLabel(match)}</p>` : ''}
+    ${state.demo ? '' : `<p class="stadium-event${match.ronaldoListed ? '' : ' squad-neutral'}">${lineupLabel(match)}</p>`}
     ${event ? `<p class="stadium-event ${match.ronaldoReview ? 'in-review' : ''}">${escape(event)}</p>` : ''}
     <div class="stadium-match-actions"><a href="#partido">${t('timeline')}</a>
       ${match.broadcast ? `<a href="#ver-partido" class="stadium-watch">${t('watch')}</a>` : ''}
@@ -330,7 +330,7 @@ function renderHome(state) {
 
 function lineupLabel({ ronaldoListed, ronaldoRole }) {
   return t(ronaldoRole === 'starter' ? 'ronaldoStarter' : ronaldoRole === 'bench' ? 'ronaldoBench' :
-    ronaldoListed ? 'ronaldoListed' : 'lineupPending');
+    ronaldoRole === 'out' ? 'ronaldoOut' : ronaldoListed ? 'ronaldoListed' : 'lineupPending');
 }
 
 function scoreBox(match, state) {
@@ -346,10 +346,9 @@ function scoreBox(match, state) {
     : Boolean((match.id && lastGoal.fixtureId === match.id) ||
       (lastGoal.date === match.date && [match.home, match.away].includes(lastGoal.opponent)));
   const message = match.ronaldoReview ? t('possible') :
-    matchesScorer ? t('goalByNumber', { number: lastGoal.number }) : active ? t('following') : '';
+    matchesScorer ? t('goalByNumber', { number: lastGoal.number }) : '';
   const subtext = match.ronaldoReview ? t('pending') :
-    matchesScorer ? info([lastGoal.minute, lastGoal.provisional ? t('provider') : t('confirmed')]) :
-      active ? t('whenUpdated') : '';
+    matchesScorer ? info([lastGoal.minute, lastGoal.provisional ? t('provider') : t('confirmed')]) : '';
   return `<section class="match-board" aria-label="${t('scoreboard')}">
     <div class="match-main">
       <div class="match-top"><div class="match-state"><span class="status-chip ${active && state.health !== 'degraded' ? 'active' : ''}">${escape(pill)}</span>
@@ -357,8 +356,8 @@ function scoreBox(match, state) {
         <span class="match-competition">${escape(labelName(match.competition, lang))}</span></div>
       <div class="teams"><strong>${escape(opponentName(match.home))}</strong><span class="match-numeral">${escape(score)}</span><strong>${escape(opponentName(match.away))}</strong></div>
       ${state.demo ? '' : venueLine(match)}
+      ${!state.demo && (!isFinal || match.ronaldoRole || match.ronaldoListed) ? `<p class="match-note">${lineupLabel(match)}</p>` : ''}
       ${state.demo ? '' : broadcastPanel(match, state.country, 'ver-partido')}
-      ${match.ronaldoListed ? `<p class="match-note">${lineupLabel(match)}</p>` : ''}
       ${match.homePenalties != null && match.awayPenalties != null ? `<p class="shootout">${t('penalties')} ${match.homePenalties}–${match.awayPenalties}</p>` : ''}
       ${message ? `<div class="match-event ${match.ronaldoReview ? 'review' : ''}"><strong>${escape(message)}</strong><p>${subtext}</p></div>` : ''}
       ${isObservation ? `<p class="match-note">${t('inPlaySnapshot')}</p>` : ''}

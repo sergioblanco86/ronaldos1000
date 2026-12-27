@@ -30,6 +30,11 @@ test('la convocatoria solo se confirma con el jugador en la planilla del equipo 
   assert.equal(convert([{ team: { id: opponentId }, startXI: listed }]).ronaldoListed, false);
   assert.equal(convert([{ team: { id: teamId }, startXI: listed }]).ronaldoListed, true);
   assert.equal(convert([{ team: { id: teamId }, substitutes: listed }]).ronaldoListed, true);
+  const startXI = Array.from({ length: 11 }, (_, index) => ({ player: { id: index + 200 } }));
+  assert.equal(convert([{ team: { id: teamId }, startXI }]).ronaldoRole, null);
+  const substitutes = [{ player: { id: 300 } }];
+  assert.equal(convert([{ team: { id: teamId }, startXI, substitutes }]).ronaldoRole, 'out');
+  assert.equal(convert([{ team: { id: teamId }, startXI, substitutes: listed }]).ronaldoRole, 'bench');
 });
 
 test('el calendario oficial se completa con la planilla sin duplicar encuentros ni mostrar aplazados', () => {

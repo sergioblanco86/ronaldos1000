@@ -139,6 +139,7 @@
 }
 .stadium-teams strong { font: 800 2.6rem/1 var(--display); font-variant-numeric: tabular-nums; }
 .stadium-event { margin-top: 9px; color: #d9f955; font-size: .82rem; }
+.stadium-event.squad-neutral { color: #d9e2d9; }
 .stadium-event.in-review { color: var(--amber); }
 .stadium-match-actions { justify-content: flex-start; border-top: 1px solid #bdd8b335; margin-top: 8px; }
 .stadium-match-actions a {

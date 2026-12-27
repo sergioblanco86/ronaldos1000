@@ -71,6 +71,7 @@ const copy = {
   localTime: ['Tu hora local', 'Your local time', 'A tua hora local'],
   lineupPending: ['Convocatoria pendiente', 'Squad confirmation pending', 'Convocatória pendente'],
   ronaldoListed: ['Cristiano convocado', 'Cristiano in the squad', 'Cristiano convocado'],
+  ronaldoOut: ['Cristiano no convocado', 'Cristiano not in the squad', 'Cristiano não convocado'],
   ronaldoStarter: ['Cristiano titular', 'Cristiano starts', 'Cristiano titular'],
   ronaldoBench: ['Cristiano suplente', 'Cristiano on the bench', 'Cristiano suplente'],
   calendarSource: ['Fuente del calendario', 'Schedule source', 'Fonte do calendário'],
